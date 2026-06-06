@@ -157,7 +157,11 @@ export async function POST(request: Request) {
         email: customer.email,
         customerName: customer.fullName,
         paymentMethod,
+        subtotal: priced.subtotal,
+        discount: priced.discount,
+        shipping: priced.shipping,
         total: priced.total,
+        couponCode: priced.appliedCoupon,
         lines: priced.lines,
       }),
     );
