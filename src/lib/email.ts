@@ -1,5 +1,5 @@
-import { Resend } from "resend";
 import { formatINR } from "./format";
+import { SITE } from "./site";
 
 export interface OrderEmailData {
   orderNo: string;
@@ -10,17 +10,27 @@ export interface OrderEmailData {
   lines: { name: string; variantLabel: string | null; price: number; qty: number }[];
 }
 
+// Parse ORDER_EMAIL_FROM, which may be "Luxeris <orders@domain.com>" or just an email.
+function parseSender(): { name: string; email: string } | null {
+  const raw = process.env.ORDER_EMAIL_FROM?.trim();
+  if (!raw) return null;
+  const m = raw.match(/^(.*?)\s*<([^>]+)>$/);
+  if (m) return { name: (m[1] || SITE.name).trim(), email: m[2].trim() };
+  return { name: SITE.name, email: raw };
+}
+
 /**
- * Sends an order-confirmation email via Resend. No-op (logs only) until
- * RESEND_API_KEY is configured, so it never blocks order placement.
+ * Sends an order-confirmation email via Brevo (transactional API). No-op
+ * (logs only) until BREVO_API_KEY + ORDER_EMAIL_FROM are set, so it never
+ * blocks order placement.
+ *
+ * Get a key: Brevo → SMTP & API → API Keys. The sender email/domain must be
+ * verified in Brevo (Senders, Domains & Dedicated IPs).
  */
 export async function sendOrderConfirmation(o: OrderEmailData) {
-  const key = process.env.RESEND_API_KEY;
-  if (!key) return;
-
-  const from =
-    process.env.ORDER_EMAIL_FROM || "Luxeris <onboarding@resend.dev>";
-  const resend = new Resend(key);
+  const apiKey = process.env.BREVO_API_KEY;
+  const sender = parseSender();
+  if (!apiKey || !sender) return;
 
   const rows = o.lines
     .map(
@@ -44,17 +54,31 @@ export async function sendOrderConfirmation(o: OrderEmailData) {
       )}</strong></td></tr>
     </table>
     <p style="color:#5e6b60;font-size:13px">We'll email you tracking details once your order ships.</p>
-    <p style="color:#5e6b60;font-size:13px">— Luxeris</p>
+    <p style="color:#5e6b60;font-size:13px">— ${SITE.name}</p>
   </div>`;
 
+  const bcc = process.env.ORDER_EMAIL_BCC?.trim();
+  const payload = {
+    sender,
+    to: [{ email: o.email, name: o.customerName }],
+    ...(bcc ? { bcc: [{ email: bcc }] } : {}),
+    subject: `Your ${SITE.name} order #${o.orderNo}`,
+    htmlContent: html,
+  };
+
   try {
-    await resend.emails.send({
-      from,
-      to: o.email,
-      bcc: process.env.ORDER_EMAIL_BCC || undefined,
-      subject: `Your Luxeris order #${o.orderNo}`,
-      html,
+    const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: {
+        "api-key": apiKey,
+        "content-type": "application/json",
+        accept: "application/json",
+      },
+      body: JSON.stringify(payload),
     });
+    if (!res.ok) {
+      console.error("Brevo email failed:", res.status, await res.text());
+    }
   } catch (err) {
     console.error("Order email failed:", err);
   }

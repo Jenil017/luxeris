@@ -1,5 +1,6 @@
 import { CATEGORIES } from "@/lib/products";
 import { saveProduct, deleteProduct } from "@/lib/actions/admin";
+import ImageUploader from "@/components/admin/image-uploader";
 import type { ProductRow, ProductVariantRow } from "@/lib/db/schema";
 import type { CategoryId } from "@/lib/types";
 
@@ -92,11 +93,11 @@ export default function ProductForm({
           <input name="reviewCount" type="number" min="0" className={field} defaultValue={product?.reviewCount ?? 0} />
         </Row>
 
-        <Row label="Primary image" hint="path under /public, e.g. /products/slug/1.jpg">
-          <input name="image" className={field} defaultValue={product?.image} />
+        <Row label="Primary image" hint="upload or it uses the first gallery image">
+          <ImageUploader name="image" initial={product?.image} />
         </Row>
-        <Row label="Gallery images" hint="one image path per line">
-          <textarea name="gallery" rows={4} className={field} defaultValue={(product?.gallery ?? []).join("\n")} />
+        <Row label="Gallery images" hint="shown on the product page (upload multiple)">
+          <ImageUploader name="gallery" initial={product?.gallery} multiple />
         </Row>
 
         <Row label="Description" hint="one paragraph per line">

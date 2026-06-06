@@ -52,11 +52,13 @@ successful payment so you can test the entire flow without any keys.
 
 > `CASHFREE_SECRET_KEY` is **server-only** — never sent to the browser.
 
-### Order confirmation emails (optional — Resend)
+### Order confirmation emails (optional — Brevo)
 
-Set `RESEND_API_KEY`, `ORDER_EMAIL_FROM`, and optionally `ORDER_EMAIL_BCC` in
-`.env.local`. When present, a confirmation email is sent after each order
-(non-blocking). Without a key, this is silently skipped.
+Set `BREVO_API_KEY`, `ORDER_EMAIL_FROM` (e.g. `Luxeris <orders@yourdomain.com>`),
+and optionally `ORDER_EMAIL_BCC` in `.env.local`. Brevo's free tier is 300
+emails/day. Verify your sender email/domain in Brevo for deliverability. When the
+key is present, a confirmation email is sent after each order (non-blocking);
+without it, this is silently skipped.
 
 ## Database & orders (Neon Postgres + Drizzle)
 
