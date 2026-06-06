@@ -1,0 +1,96 @@
+// Cashfree Payment Gateway (server-side). Uses the 2023-08-01 API.
+// Docs: https://www.cashfree.com/docs/api-reference/payments
+
+const API_VERSION = "2023-08-01";
+
+function apiBase() {
+  return process.env.CASHFREE_ENV === "production"
+    ? "https://api.cashfree.com/pg"
+    : "https://sandbox.cashfree.com/pg";
+}
+
+function headers() {
+  return {
+    "x-client-id": process.env.CASHFREE_APP_ID ?? "",
+    "x-client-secret": process.env.CASHFREE_SECRET_KEY ?? "",
+    "x-api-version": API_VERSION,
+    "Content-Type": "application/json",
+  };
+}
+
+export function cashfreeConfigured() {
+  return !!(process.env.CASHFREE_APP_ID && process.env.CASHFREE_SECRET_KEY);
+}
+
+export function cashfreeMode(): "sandbox" | "production" {
+  return process.env.CASHFREE_ENV === "production" ? "production" : "sandbox";
+}
+
+export interface CreateOrderParams {
+  orderId: string;
+  amount: number;
+  customer: { name: string; email: string; phone: string };
+  returnUrl: string;
+}
+
+export async function createCashfreeOrder(params: CreateOrderParams) {
+  const res = await fetch(`${apiBase()}/orders`, {
+    method: "POST",
+    headers: headers(),
+    body: JSON.stringify({
+      order_id: params.orderId,
+      order_amount: params.amount,
+      order_currency: "INR",
+      customer_details: {
+        customer_id: params.customer.phone || params.orderId,
+        customer_name: params.customer.name,
+        customer_email: params.customer.email,
+        customer_phone: params.customer.phone,
+      },
+      order_meta: { return_url: params.returnUrl },
+    }),
+  });
+  if (!res.ok) {
+    const detail = await res.text();
+    throw new Error(`Cashfree create-order failed: ${res.status} ${detail}`);
+  }
+  return (await res.json()) as {
+    payment_session_id: string;
+    order_id: string;
+    order_status: string;
+  };
+}
+
+export async function getCashfreeOrder(orderId: string) {
+  const res = await fetch(`${apiBase()}/orders/${orderId}`, {
+    headers: headers(),
+  });
+  if (!res.ok) {
+    const detail = await res.text();
+    throw new Error(`Cashfree get-order failed: ${res.status} ${detail}`);
+  }
+  return (await res.json()) as {
+    order_status: string; // ACTIVE | PAID | EXPIRED | ...
+    order_amount: number;
+  };
+}
+
+/** Returns the successful cf_payment_id for an order, if any. */
+export async function getCashfreePaymentId(
+  orderId: string,
+): Promise<string | null> {
+  try {
+    const res = await fetch(`${apiBase()}/orders/${orderId}/payments`, {
+      headers: headers(),
+    });
+    if (!res.ok) return null;
+    const payments = (await res.json()) as Array<{
+      cf_payment_id?: string | number;
+      payment_status?: string;
+    }>;
+    const success = payments.find((p) => p.payment_status === "SUCCESS");
+    return success?.cf_payment_id != null ? String(success.cf_payment_id) : null;
+  } catch {
+    return null;
+  }
+}
