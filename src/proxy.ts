@@ -1,7 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySession } from "@/lib/auth";
 
-export async function middleware(req: NextRequest) {
+// Renamed from `middleware.ts` — in Next.js 16 the `middleware` file convention
+// is deprecated in favour of `proxy` (and now defaults to the Node.js runtime).
+// This is only a first-line redirect guard; every admin server action/page also
+// re-checks the session server-side (defense in depth).
+export async function proxy(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const session = await verifySession(req.cookies.get(SESSION_COOKIE)?.value);
 

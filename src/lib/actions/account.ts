@@ -21,6 +21,8 @@ export async function addAddress(formData: FormData) {
   if (!data.name || !data.address || !data.city || !data.state || !data.pincode) {
     return;
   }
+  if (!/^[6-9]\d{9}$/.test(data.phone)) return;
+  if (!/^\d{6}$/.test(data.pincode)) return;
 
   const existing = await db
     .select({ id: addresses.id })

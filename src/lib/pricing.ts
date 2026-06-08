@@ -43,7 +43,13 @@ export async function priceOrder(
   for (const item of items) {
     const product = await getProduct(item.slug);
     if (!product) return { error: `Unknown product: ${item.slug}` };
-    const variant = product.variants?.find((v) => v.id === item.variantId);
+    // If a variant was requested it must actually exist — never silently fall
+    // back to the base price for an unknown variantId.
+    let variant;
+    if (item.variantId) {
+      variant = product.variants?.find((v) => v.id === item.variantId);
+      if (!variant) return { error: `Unknown variant: ${item.variantId}` };
+    }
     const price = variant?.price ?? product.price;
     lines.push({
       slug: product.slug,

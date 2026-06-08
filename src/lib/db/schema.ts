@@ -144,6 +144,13 @@ export const orderEvents = pgTable("order_events", {
     .defaultNow(),
 });
 
+// Denylist of logged-out / revoked session tokens (by JWT id). A row lives only
+// until the token would have expired anyway. Run `npm run db:push` to create it.
+export const revokedSessions = pgTable("revoked_sessions", {
+  jti: text("jti").primaryKey(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
+
 export type User = typeof users.$inferSelect;
 export type Address = typeof addresses.$inferSelect;
 export type ProductRow = typeof products.$inferSelect;

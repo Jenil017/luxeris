@@ -1,6 +1,52 @@
 import type { NextConfig } from "next";
 
+const isProd = process.env.NODE_ENV === "production";
+
+// Content-Security-Policy.
+// Built to be protective without breaking the storefront's runtime needs:
+//  - Cashfree checkout SDK + payment iframe
+//  - Vercel Analytics beacon
+//  - product images served from Vercel Blob / inline SVG placeholders
+// `unsafe-inline`/`unsafe-eval` for scripts is only relaxed in development
+// (React Fast Refresh). Production keeps a tighter policy.
+const csp = [
+  `default-src 'self'`,
+  `script-src 'self' 'unsafe-inline'${isProd ? "" : " 'unsafe-eval'"} https://sdk.cashfree.com https://va.vercel-scripts.com`,
+  `style-src 'self' 'unsafe-inline'`,
+  `img-src 'self' data: blob: https://*.public.blob.vercel-storage.com`,
+  `font-src 'self' data:`,
+  `connect-src 'self' https://sdk.cashfree.com https://*.cashfree.com https://va.vercel-scripts.com https://vitals.vercel-insights.com`,
+  `frame-src 'self' https://sdk.cashfree.com https://*.cashfree.com`,
+  `frame-ancestors 'none'`,
+  `base-uri 'self'`,
+  `form-action 'self'`,
+  `object-src 'none'`,
+  `worker-src 'self' blob:`,
+  ...(isProd ? [`upgrade-insecure-requests`] : []),
+].join("; ");
+
+// Applied to every response — defends against clickjacking, MIME sniffing,
+// referrer leakage and unwanted browser features.
+const securityHeaders = [
+  { key: "Content-Security-Policy", value: csp },
+  {
+    key: "Strict-Transport-Security",
+    value: "max-age=63072000; includeSubDomains; preload",
+  },
+  { key: "X-Frame-Options", value: "DENY" },
+  { key: "X-Content-Type-Options", value: "nosniff" },
+  { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  {
+    key: "Permissions-Policy",
+    value: "camera=(), microphone=(), geolocation=(), browsing-topics=()",
+  },
+  { key: "X-DNS-Prefetch-Control", value: "on" },
+];
+
 const nextConfig: NextConfig = {
+  // Don't advertise the framework (information disclosure).
+  poweredByHeader: false,
+
   images: {
     // Allow the placeholder SVG product art to be served via next/image.
     dangerouslyAllowSVG: true,
@@ -13,6 +59,26 @@ const nextConfig: NextConfig = {
         hostname: "*.public.blob.vercel-storage.com",
       },
     ],
+  },
+
+  async headers() {
+    return [
+      // Global security headers on every route.
+      { source: "/:path*", headers: securityHeaders },
+      // Authenticated areas must never be cached by shared/proxy caches.
+      {
+        source: "/account/:path*",
+        headers: [
+          { key: "Cache-Control", value: "private, no-store, max-age=0" },
+        ],
+      },
+      {
+        source: "/admin/:path*",
+        headers: [
+          { key: "Cache-Control", value: "private, no-store, max-age=0" },
+        ],
+      },
+    ];
   },
 };
 

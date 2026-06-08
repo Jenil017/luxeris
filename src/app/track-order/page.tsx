@@ -29,21 +29,18 @@ export default async function TrackOrderPage({
 
   if (orderParam) {
     const id = orderIdFromNumber(orderParam);
-    if (!id) {
-      error = "That doesn't look like a valid order number.";
-    } else {
+    if (id) {
       const [o] = await db
         .select()
         .from(orders)
         .where(eq(orders.id, id))
         .limit(1);
-      if (!o) {
-        error = "We couldn't find that order.";
-      } else {
+      if (o) {
         const userId = await getCurrentUserId();
         const owns = !!userId && o.userId === userId;
         const emailOk =
-          !!emailParam && emailParam.trim().toLowerCase() === o.email.toLowerCase();
+          !!emailParam &&
+          emailParam.trim().toLowerCase() === o.email.toLowerCase();
         if (owns || emailOk) {
           const [items, events] = await Promise.all([
             db.select().from(orderItems).where(eq(orderItems.orderId, id)),
@@ -54,10 +51,15 @@ export default async function TrackOrderPage({
               .orderBy(asc(orderEvents.createdAt)),
           ]);
           result = { o, items, events };
-        } else {
-          error = "Enter the email used on the order to view its tracking.";
         }
       }
+    }
+
+    // Uniform response for every failure mode (bad number, no such order, wrong
+    // email) so order IDs can't be enumerated via differential messages.
+    if (!result) {
+      error =
+        "We couldn't find an order matching those details. Please check the order number and the email used to place it.";
     }
   }
 
@@ -87,6 +89,7 @@ export default async function TrackOrderPage({
             type="email"
             defaultValue={emailParam ?? ""}
             className={inputClass}
+            required
           />
         </label>
         <button

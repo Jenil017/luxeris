@@ -1,5 +1,12 @@
+"use client";
+
+import { useActionState } from "react";
 import { CATEGORIES } from "@/lib/products";
-import { saveProduct, deleteProduct } from "@/lib/actions/admin";
+import {
+  saveProduct,
+  deleteProduct,
+  type ProductFormState,
+} from "@/lib/actions/admin";
 import ImageUploader from "@/components/admin/image-uploader";
 import type { ProductRow, ProductVariantRow } from "@/lib/db/schema";
 import type { CategoryId } from "@/lib/types";
@@ -11,16 +18,19 @@ function Row({
   label,
   children,
   hint,
+  error,
 }: {
   label: string;
   children: React.ReactNode;
   hint?: string;
+  error?: string;
 }) {
   return (
     <label className="block">
       <span className="text-sm font-medium">{label}</span>
       {hint ? <span className="block text-xs text-muted">{hint}</span> : null}
       {children}
+      {error ? <span className="mt-1 block text-xs text-berry">{error}</span> : null}
     </label>
   );
 }
@@ -32,6 +42,12 @@ export default function ProductForm({
   product?: ProductRow;
   variants?: ProductVariantRow[];
 }) {
+  const [state, formAction, pending] = useActionState<
+    ProductFormState,
+    FormData
+  >(saveProduct, null);
+  const errors = state?.errors ?? {};
+
   const cats = Object.keys(CATEGORIES) as CategoryId[];
   const variantsText = variants
     .sort((a, b) => a.sortOrder - b.sortOrder)
@@ -44,14 +60,20 @@ export default function ProductForm({
         {product ? "Edit product" : "New product"}
       </h1>
 
-      <form action={saveProduct} className="mt-8 max-w-3xl space-y-5">
+      <form action={formAction} className="mt-8 max-w-3xl space-y-5">
         {product ? <input type="hidden" name="id" value={product.id} /> : null}
 
+        {Object.keys(errors).length ? (
+          <p className="rounded-lg bg-berry/10 px-3 py-2 text-sm text-berry">
+            Please fix the highlighted fields below.
+          </p>
+        ) : null}
+
         <div className="grid gap-5 sm:grid-cols-2">
-          <Row label="Name">
+          <Row label="Name" error={errors.name}>
             <input name="name" className={field} defaultValue={product?.name} required />
           </Row>
-          <Row label="Slug" hint="URL id, e.g. rosemary-shampoo">
+          <Row label="Slug" hint="URL id, e.g. rosemary-shampoo" error={errors.slug}>
             <input name="slug" className={field} defaultValue={product?.slug} required />
           </Row>
           <Row label="Category">
@@ -76,20 +98,20 @@ export default function ProductForm({
         </Row>
 
         <div className="grid gap-5 sm:grid-cols-4">
-          <Row label="Price ₹">
+          <Row label="Price ₹" error={errors.price}>
             <input name="price" type="number" min="0" className={field} defaultValue={product?.price ?? 0} required />
           </Row>
-          <Row label="MRP ₹">
+          <Row label="MRP ₹" error={errors.mrp}>
             <input name="mrp" type="number" min="0" className={field} defaultValue={product?.mrp ?? 0} required />
           </Row>
-          <Row label="Stock">
+          <Row label="Stock" error={errors.stock}>
             <input name="stock" type="number" min="0" className={field} defaultValue={product?.stock ?? 0} />
           </Row>
-          <Row label="Rating">
+          <Row label="Rating" error={errors.rating}>
             <input name="rating" type="number" step="0.1" min="0" max="5" className={field} defaultValue={product?.rating ?? 0} />
           </Row>
         </div>
-        <Row label="Review count">
+        <Row label="Review count" error={errors.reviewCount}>
           <input name="reviewCount" type="number" min="0" className={field} defaultValue={product?.reviewCount ?? 0} />
         </Row>
 
@@ -129,9 +151,10 @@ export default function ProductForm({
 
         <button
           type="submit"
-          className="rounded-full bg-primary px-7 py-3 text-sm font-medium text-cream transition-colors hover:bg-primary-dark"
+          disabled={pending}
+          className="rounded-full bg-primary px-7 py-3 text-sm font-medium text-cream transition-colors hover:bg-primary-dark disabled:opacity-60"
         >
-          {product ? "Save changes" : "Create product"}
+          {pending ? "Saving…" : product ? "Save changes" : "Create product"}
         </button>
       </form>
 

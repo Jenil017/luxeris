@@ -8,12 +8,14 @@ import {
   createCashfreeOrder,
 } from "@/lib/cashfree";
 import { SITE } from "@/lib/site";
+import { isSameOrigin } from "@/lib/origin";
+import { rateLimit, clientIp } from "@/lib/rate-limit";
 
 const bodySchema = z.object({
   customer: z.object({
     fullName: z.string().min(1).max(120),
     email: z.string().email().max(160),
-    phone: z.string().regex(/^\d{10}$/),
+    phone: z.string().regex(/^[6-9]\d{9}$/),
   }),
   items: z
     .array(
@@ -28,6 +30,21 @@ const bodySchema = z.object({
 });
 
 export async function POST(request: Request) {
+  if (!isSameOrigin(request)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  const limit = rateLimit(`cashfree-order:${clientIp(request.headers)}`, {
+    limit: 15,
+    windowMs: 5 * 60 * 1000,
+  });
+  if (!limit.ok) {
+    return NextResponse.json(
+      { error: "Too many requests. Please try again shortly." },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } },
+    );
+  }
+
   let json: unknown;
   try {
     json = await request.json();

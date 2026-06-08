@@ -80,6 +80,18 @@ export default function CustomerAuthForm({
           />
         </label>
 
+        {mode === "login" ? (
+          <label className="flex items-center gap-2 text-sm text-muted">
+            <input
+              type="checkbox"
+              name="remember"
+              defaultChecked
+              className="accent-primary"
+            />
+            Keep me signed in for 30 days
+          </label>
+        ) : null}
+
         {state?.error ? (
           <p className="rounded-lg bg-berry/10 px-3 py-2 text-sm text-berry">
             {state.error}

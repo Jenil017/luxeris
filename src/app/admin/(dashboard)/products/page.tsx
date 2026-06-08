@@ -1,16 +1,37 @@
 import Image from "next/image";
 import Link from "next/link";
-import { asc } from "drizzle-orm";
+import { asc, ilike, or } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { products } from "@/lib/db/schema";
 import { CATEGORIES } from "@/lib/products";
 import { formatINR } from "@/lib/format";
 import type { CategoryId } from "@/lib/types";
+import { AdminSearch, AdminPager } from "@/components/admin/table-toolbar";
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminProductsPage() {
-  const rows = await db.select().from(products).orderBy(asc(products.id));
+const PAGE_SIZE = 20;
+
+export default async function AdminProductsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; page?: string }>;
+}) {
+  const sp = await searchParams;
+  const q = (sp.q ?? "").trim();
+  const page = Math.max(1, Number(sp.page) || 1);
+  const where = q
+    ? or(ilike(products.name, `%${q}%`), ilike(products.slug, `%${q}%`))
+    : undefined;
+
+  const total = await db.$count(products, where);
+  const rows = await db
+    .select()
+    .from(products)
+    .where(where)
+    .orderBy(asc(products.id))
+    .limit(PAGE_SIZE)
+    .offset((page - 1) * PAGE_SIZE);
 
   return (
     <div>
@@ -24,6 +45,13 @@ export default async function AdminProductsPage() {
         </Link>
       </div>
 
+      <div className="mt-6">
+        <AdminSearch q={q} placeholder="Search products by name or slug…" />
+      </div>
+
+      {rows.length === 0 ? (
+        <p className="mt-10 text-muted">No products match your search.</p>
+      ) : (
       <div className="mt-8 overflow-x-auto">
         <table className="w-full border-collapse text-sm">
           <thead>
@@ -73,6 +101,15 @@ export default async function AdminProductsPage() {
           </tbody>
         </table>
       </div>
+      )}
+
+      <AdminPager
+        basePath="/admin/products"
+        q={q}
+        page={page}
+        pageSize={PAGE_SIZE}
+        total={total}
+      />
     </div>
   );
 }

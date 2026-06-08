@@ -1,18 +1,39 @@
 import Link from "next/link";
-import { desc, inArray } from "drizzle-orm";
+import { desc, ilike, inArray, or } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { orders, orderItems } from "@/lib/db/schema";
 import { formatINR } from "@/lib/format";
 import { orderNumber, STATUS_LABEL } from "@/lib/orders";
+import { AdminSearch, AdminPager } from "@/components/admin/table-toolbar";
 
 export const dynamic = "force-dynamic";
 
-export default async function AdminOrdersPage() {
+const PAGE_SIZE = 25;
+
+export default async function AdminOrdersPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ q?: string; page?: string }>;
+}) {
+  const sp = await searchParams;
+  const q = (sp.q ?? "").trim();
+  const page = Math.max(1, Number(sp.page) || 1);
+  const where = q
+    ? or(
+        ilike(orders.customerName, `%${q}%`),
+        ilike(orders.email, `%${q}%`),
+        ilike(orders.phone, `%${q}%`),
+      )
+    : undefined;
+
+  const total = await db.$count(orders, where);
   const rows = await db
     .select()
     .from(orders)
+    .where(where)
     .orderBy(desc(orders.createdAt))
-    .limit(200);
+    .limit(PAGE_SIZE)
+    .offset((page - 1) * PAGE_SIZE);
 
   const ids = rows.map((o) => o.id);
   const items = ids.length
@@ -26,10 +47,16 @@ export default async function AdminOrdersPage() {
   return (
     <div>
       <h1 className="font-display text-4xl">Orders</h1>
-      <p className="mt-2 text-sm text-muted">{rows.length} orders</p>
+      <p className="mt-2 text-sm text-muted">{total} orders</p>
+
+      <div className="mt-6">
+        <AdminSearch q={q} placeholder="Search by customer name, email or phone…" />
+      </div>
 
       {rows.length === 0 ? (
-        <p className="mt-10 text-muted">No orders yet.</p>
+        <p className="mt-10 text-muted">
+          {q ? "No orders match your search." : "No orders yet."}
+        </p>
       ) : (
         <div className="mt-8 overflow-x-auto">
           <table className="w-full border-collapse text-sm">
@@ -84,6 +111,14 @@ export default async function AdminOrdersPage() {
           </table>
         </div>
       )}
+
+      <AdminPager
+        basePath="/admin/orders"
+        q={q}
+        page={page}
+        pageSize={PAGE_SIZE}
+        total={total}
+      />
     </div>
   );
 }

@@ -99,9 +99,11 @@ export default function CheckoutClient({
 
   function validate(): string | null {
     if (!form.fullName.trim()) return "Please enter your full name.";
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.fullName.trim()))
+      return "Please enter your name, not your email address.";
     if (!/^\S+@\S+\.\S+$/.test(form.email)) return "Please enter a valid email.";
-    if (!/^\d{10}$/.test(form.phone))
-      return "Please enter a valid 10-digit phone number.";
+    if (!/^[6-9]\d{9}$/.test(form.phone))
+      return "Please enter a valid 10-digit Indian mobile number.";
     if (!form.address.trim()) return "Please enter your address.";
     if (!form.city.trim()) return "Please enter your city.";
     if (!form.state.trim()) return "Please enter your state.";
@@ -229,7 +231,14 @@ export default function CheckoutClient({
 
       <div className="mt-10 grid gap-12 lg:grid-cols-[1fr_380px]">
         {/* Form */}
-        <div>
+        <form
+          id="checkout-form"
+          noValidate={false}
+          onSubmit={(e) => {
+            e.preventDefault();
+            placeOrder();
+          }}
+        >
           <section>
             <h2 className="font-display text-2xl">Shipping details</h2>
             <div className="mt-5 grid gap-4 sm:grid-cols-2">
@@ -238,6 +247,7 @@ export default function CheckoutClient({
                 <input
                   className={inputClass}
                   autoComplete="name"
+                  required
                   value={form.fullName}
                   onChange={(e) => update("fullName", e.target.value)}
                 />
@@ -248,6 +258,7 @@ export default function CheckoutClient({
                   type="email"
                   className={inputClass}
                   autoComplete="email"
+                  required
                   value={form.email}
                   onChange={(e) => update("email", e.target.value)}
                 />
@@ -260,6 +271,9 @@ export default function CheckoutClient({
                   maxLength={10}
                   className={inputClass}
                   autoComplete="tel"
+                  required
+                  pattern="[6-9][0-9]{9}"
+                  title="Enter a valid 10-digit Indian mobile number"
                   value={form.phone}
                   onChange={(e) =>
                     update("phone", e.target.value.replace(/\D/g, ""))
@@ -271,6 +285,7 @@ export default function CheckoutClient({
                 <input
                   className={inputClass}
                   autoComplete="street-address"
+                  required
                   value={form.address}
                   onChange={(e) => update("address", e.target.value)}
                 />
@@ -280,6 +295,7 @@ export default function CheckoutClient({
                 <input
                   className={inputClass}
                   autoComplete="address-level2"
+                  required
                   value={form.city}
                   onChange={(e) => update("city", e.target.value)}
                 />
@@ -289,6 +305,7 @@ export default function CheckoutClient({
                 <input
                   className={inputClass}
                   autoComplete="address-level1"
+                  required
                   value={form.state}
                   onChange={(e) => update("state", e.target.value)}
                 />
@@ -300,6 +317,9 @@ export default function CheckoutClient({
                   maxLength={6}
                   className={inputClass}
                   autoComplete="postal-code"
+                  required
+                  pattern="[0-9]{6}"
+                  title="Enter a valid 6-digit pincode"
                   value={form.pincode}
                   onChange={(e) =>
                     update("pincode", e.target.value.replace(/\D/g, ""))
@@ -322,6 +342,7 @@ export default function CheckoutClient({
                 <input
                   type="radio"
                   name="payment"
+                  value="cashfree"
                   className="mt-1 accent-primary"
                   checked={method === "cashfree"}
                   onChange={() => setMethod("cashfree")}
@@ -341,6 +362,7 @@ export default function CheckoutClient({
                 <input
                   type="radio"
                   name="payment"
+                  value="cod"
                   className="mt-1 accent-primary"
                   checked={method === "cod"}
                   onChange={() => setMethod("cod")}
@@ -354,7 +376,7 @@ export default function CheckoutClient({
               </label>
             </div>
           </section>
-        </div>
+        </form>
 
         {/* Summary */}
         <aside className="lg:sticky lg:top-28 lg:self-start">
@@ -447,8 +469,8 @@ export default function CheckoutClient({
             ) : null}
 
             <button
-              type="button"
-              onClick={placeOrder}
+              type="submit"
+              form="checkout-form"
               disabled={loading || !hydrated}
               className="mt-5 flex w-full items-center justify-center rounded-full bg-primary px-6 py-3.5 text-sm font-medium text-cream transition-all duration-200 hover:bg-primary-dark active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
             >

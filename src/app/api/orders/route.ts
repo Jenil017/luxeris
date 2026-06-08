@@ -11,12 +11,20 @@ import {
 } from "@/lib/cashfree";
 import { sendOrderConfirmation } from "@/lib/email";
 import { getCurrentUserId } from "@/lib/session";
+import { isSameOrigin } from "@/lib/origin";
+import { rateLimit, clientIp } from "@/lib/rate-limit";
 
 const bodySchema = z.object({
   customer: z.object({
-    fullName: z.string().min(1).max(120),
+    fullName: z
+      .string()
+      .min(1)
+      .max(120)
+      .refine((v) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()), {
+        message: "Name cannot be an email address",
+      }),
     email: z.string().email().max(160),
-    phone: z.string().regex(/^\d{10}$/),
+    phone: z.string().regex(/^[6-9]\d{9}$/),
     address: z.string().min(1).max(300),
     city: z.string().min(1).max(80),
     state: z.string().min(1).max(80),
@@ -37,6 +45,23 @@ const bodySchema = z.object({
 });
 
 export async function POST(request: Request) {
+  // Only our own storefront may place orders — block cross-origin / scripted abuse.
+  if (!isSameOrigin(request)) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  // Throttle per client to curb mass fake-order (COD) spam.
+  const limit = rateLimit(`orders:${clientIp(request.headers)}`, {
+    limit: 10,
+    windowMs: 5 * 60 * 1000,
+  });
+  if (!limit.ok) {
+    return NextResponse.json(
+      { error: "Too many requests. Please try again shortly." },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds) } },
+    );
+  }
+
   let json: unknown;
   try {
     json = await request.json();

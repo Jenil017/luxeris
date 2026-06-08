@@ -43,14 +43,45 @@ function parseVariants(v: FormDataEntryValue | null) {
     .filter((x) => x.variantKey);
 }
 
-export async function saveProduct(formData: FormData) {
+export type ProductFormState = { errors?: Record<string, string> } | null;
+
+export async function saveProduct(
+  _prev: ProductFormState,
+  formData: FormData,
+): Promise<ProductFormState> {
   await assertAdmin();
   const idRaw = formData.get("id");
   const id = idRaw ? Number(idRaw) : null;
 
+  const slug = String(formData.get("slug") || "").trim();
+  const name = String(formData.get("name") || "").trim();
+  const price = Number(formData.get("price"));
+  const mrp = Number(formData.get("mrp"));
+  const rating = Number(formData.get("rating"));
+  const reviewCount = Number(formData.get("reviewCount"));
+  const stock = Number(formData.get("stock"));
+
+  // Server-side validation — fields can't be trusted from the client, and we
+  // surface clear inline errors instead of silently saving bad data.
+  const errors: Record<string, string> = {};
+  if (!name) errors.name = "Name is required.";
+  if (!slug) errors.slug = "Slug is required.";
+  else if (!/^[a-z0-9-]+$/.test(slug))
+    errors.slug = "Use lowercase letters, numbers and hyphens only.";
+  if (!Number.isFinite(price) || price < 0)
+    errors.price = "Price must be 0 or more.";
+  if (!Number.isFinite(mrp) || mrp < 0) errors.mrp = "MRP must be 0 or more.";
+  if (!Number.isFinite(stock) || stock < 0)
+    errors.stock = "Stock must be 0 or more.";
+  if (!Number.isFinite(rating) || rating < 0 || rating > 5)
+    errors.rating = "Rating must be between 0 and 5.";
+  if (!Number.isFinite(reviewCount) || reviewCount < 0)
+    errors.reviewCount = "Review count must be 0 or more.";
+  if (Object.keys(errors).length) return { errors };
+
   const data = {
-    slug: String(formData.get("slug") || "").trim(),
-    name: String(formData.get("name") || "").trim(),
+    slug,
+    name,
     category: String(formData.get("category") || "skincare"),
     tagline: String(formData.get("tagline") || ""),
     shortDescription: String(formData.get("shortDescription") || ""),
@@ -58,11 +89,11 @@ export async function saveProduct(formData: FormData) {
     highlights: lines(formData.get("highlights")),
     ingredients: String(formData.get("ingredients") || "") || null,
     howToUse: lines(formData.get("howToUse")),
-    price: Number(formData.get("price")) || 0,
-    mrp: Number(formData.get("mrp")) || 0,
-    rating: Number(formData.get("rating")) || 0,
-    reviewCount: Number(formData.get("reviewCount")) || 0,
-    stock: Number(formData.get("stock")) || 0,
+    price,
+    mrp,
+    rating,
+    reviewCount,
+    stock,
     image: String(formData.get("image") || ""),
     gallery: lines(formData.get("gallery")),
     badges: csv(formData.get("badges")),

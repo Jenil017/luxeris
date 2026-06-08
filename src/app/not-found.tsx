@@ -1,4 +1,9 @@
+import type { Metadata } from "next";
 import Link from "next/link";
+
+// A single, consistent title for every 404 (site + admin) so page titles don't
+// differ between unmatched routes and notFound() calls.
+export const metadata: Metadata = { title: "Page not found" };
 
 export default function NotFound() {
   return (
