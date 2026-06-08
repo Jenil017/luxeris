@@ -17,6 +17,52 @@ export const users = pgTable("users", {
   passwordHash: text("password_hash").notNull(),
   name: text("name").notNull(),
   phone: varchar("phone", { length: 20 }),
+  // Default true so pre-existing accounts aren't locked out; new accounts are
+  // only created after email OTP verification.
+  emailVerified: boolean("email_verified").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+// Pending signups awaiting email OTP. Holds the would-be account (password
+// already hashed) until the code is confirmed, then a real user is created.
+export const emailVerifications = pgTable("email_verifications", {
+  email: text("email").primaryKey(),
+  otpHash: text("otp_hash").notNull(),
+  name: text("name").notNull(),
+  passwordHash: text("password_hash").notNull(),
+  phone: varchar("phone", { length: 20 }),
+  attempts: integer("attempts").notNull().default(0),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+// Registry of active customer sessions (one row per issued token id) powering
+// the "your devices" list. Revoking deletes the row and denylists the jti.
+export const sessions = pgTable("sessions", {
+  jti: text("jti").primaryKey(),
+  userId: integer("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  userAgent: text("user_agent"),
+  ip: varchar("ip", { length: 64 }),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+});
+
+// Single-use password-reset tokens (only the hash is stored).
+export const passwordResets = pgTable("password_resets", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
@@ -152,6 +198,7 @@ export const revokedSessions = pgTable("revoked_sessions", {
 });
 
 export type User = typeof users.$inferSelect;
+export type SessionRow = typeof sessions.$inferSelect;
 export type Address = typeof addresses.$inferSelect;
 export type ProductRow = typeof products.$inferSelect;
 export type ProductVariantRow = typeof productVariants.$inferSelect;

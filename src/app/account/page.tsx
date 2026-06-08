@@ -2,12 +2,14 @@ import { redirect } from "next/navigation";
 import { desc, eq, inArray } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { users, addresses, orders, orderItems } from "@/lib/db/schema";
-import { getCurrentUserId } from "@/lib/session";
+import { getSession, listSessions } from "@/lib/session";
 import { logout } from "@/lib/actions/auth";
 import {
   addAddress,
   deleteAddress,
   setDefaultAddress,
+  revokeDeviceSession,
+  signOutOtherDevices,
 } from "@/lib/actions/account";
 import { formatINR } from "@/lib/format";
 import { orderNumber } from "@/lib/orders";
@@ -19,12 +21,45 @@ export const metadata = { title: "My Account" };
 const field =
   "mt-1 w-full rounded-lg border border-line bg-cream px-3 py-2 text-sm outline-none focus:border-primary";
 
+// Friendly label from a raw User-Agent string.
+function deviceLabel(ua: string | null): string {
+  if (!ua) return "Unknown device";
+  const browser = /Edg/.test(ua)
+    ? "Edge"
+    : /OPR|Opera/.test(ua)
+      ? "Opera"
+      : /Chrome/.test(ua)
+        ? "Chrome"
+        : /Firefox/.test(ua)
+          ? "Firefox"
+          : /Safari/.test(ua)
+            ? "Safari"
+            : "Browser";
+  const os = /Windows/.test(ua)
+    ? "Windows"
+    : /Macintosh|Mac OS X/.test(ua)
+      ? "macOS"
+      : /Android/.test(ua)
+        ? "Android"
+        : /iPhone|iPad|iOS/.test(ua)
+          ? "iOS"
+          : /Linux/.test(ua)
+            ? "Linux"
+            : "";
+  return os ? `${browser} · ${os}` : browser;
+}
+
 export default async function AccountPage() {
-  const userId = await getCurrentUserId();
-  if (!userId) redirect("/login?next=/account");
+  const session = await getSession();
+  if (!session || session.role !== "customer") redirect("/login?next=/account");
+  const userId = Number(session.sub);
+  const currentJti = String(session.jti || "");
 
   const [user] = await db.select().from(users).where(eq(users.id, userId)).limit(1);
   if (!user) redirect("/login");
+
+  const userSessions = await listSessions(userId);
+  const hasOtherSessions = userSessions.some((s) => s.jti !== currentJti);
 
   const addrs = await db
     .select()
@@ -145,6 +180,68 @@ export default async function AccountPage() {
             </button>
           </form>
         </details>
+      </section>
+
+      {/* Signed-in devices */}
+      <section className="mt-12">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="font-display text-2xl">Signed-in devices</h2>
+          {hasOtherSessions ? (
+            <form action={signOutOtherDevices}>
+              <button
+                type="submit"
+                className="rounded-full border border-line px-4 py-1.5 text-sm transition-colors hover:border-primary hover:text-primary"
+              >
+                Sign out other devices
+              </button>
+            </form>
+          ) : null}
+        </div>
+        {userSessions.length === 0 ? (
+          <p className="mt-4 text-muted">No active sessions found.</p>
+        ) : (
+          <ul className="mt-4 divide-y divide-line border-y border-line">
+            {userSessions.map((s) => {
+              const current = s.jti === currentJti;
+              return (
+                <li
+                  key={s.jti}
+                  className="flex flex-wrap items-center justify-between gap-3 py-4"
+                >
+                  <div>
+                    <p className="font-medium">
+                      {deviceLabel(s.userAgent)}
+                      {current ? (
+                        <span className="ml-2 rounded-full bg-sage px-2 py-0.5 text-xs text-primary">
+                          This device
+                        </span>
+                      ) : null}
+                    </p>
+                    <p className="text-sm text-muted">
+                      {s.ip ? `${s.ip} · ` : ""}Signed in{" "}
+                      {new Date(s.createdAt).toLocaleDateString("en-IN", {
+                        day: "2-digit",
+                        month: "short",
+                        year: "numeric",
+                      })}
+                    </p>
+                  </div>
+                  {!current ? (
+                    <form action={revokeDeviceSession}>
+                      <input type="hidden" name="jti" value={s.jti} />
+                      <button
+                        type="submit"
+                        className="text-sm text-berry hover:underline"
+                      >
+                        Sign out
+                      </button>
+                    </form>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </section>
 
       {/* Orders */}

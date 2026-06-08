@@ -131,6 +131,10 @@ export default function CheckoutClient({
       }),
     });
     const data = await res.json();
+    if (res.status === 401) {
+      router.push("/login?next=/checkout");
+      throw new Error(data.error || "Please sign in to place your order.");
+    }
     if (!res.ok) throw new Error(data.error || "Could not place your order.");
     return data.number as number;
   }
@@ -172,6 +176,10 @@ export default function CheckoutClient({
         }),
       });
       const data = await res.json();
+      if (res.status === 401) {
+        router.push("/login?next=/checkout");
+        throw new Error(data.error || "Please sign in to continue to payment.");
+      }
       if (!res.ok) throw new Error(data.error || "Could not start payment.");
 
       // Demo mode (no Cashfree keys) — record the order as paid (demo).

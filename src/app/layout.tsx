@@ -7,6 +7,7 @@ import Header from "@/components/header";
 import Footer from "@/components/footer";
 import CartDrawer from "@/components/cart-drawer";
 import WhatsAppButton from "@/components/whatsapp-button";
+import ServiceWorkerRegister from "@/components/service-worker-register";
 import { SITE } from "@/lib/site";
 
 // Distinctive, characterful pairing (avoids generic Inter/Arial):
@@ -47,10 +48,20 @@ export const metadata: Metadata = {
       "Clean, effective skincare, haircare & home care, shipped across India.",
     type: "website",
   },
+  applicationName: "Luxeris",
+  appleWebApp: {
+    capable: true,
+    title: "Luxeris",
+    statusBarStyle: "default",
+  },
+  formatDetection: { telephone: false },
 };
 
 export const viewport: Viewport = {
   themeColor: "#3b6b47",
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
 };
 
 export default function RootLayout({
@@ -70,6 +81,7 @@ export default function RootLayout({
           <Footer />
           <CartDrawer />
           <WhatsAppButton />
+          <ServiceWorkerRegister />
           <Analytics />
         </CartProvider>
       </body>

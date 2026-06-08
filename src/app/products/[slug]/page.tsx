@@ -86,16 +86,19 @@ export default async function ProductPage({
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
       {/* Breadcrumb */}
-      <nav className="text-xs text-muted">
-        <Link href="/" className="hover:text-primary">
+      <nav className="flex flex-wrap items-center text-xs text-muted">
+        <Link href="/" className="py-1 hover:text-primary">
           Home
         </Link>
         <span className="mx-2">/</span>
-        <Link href="/shop" className="hover:text-primary">
+        <Link href="/shop" className="py-1 hover:text-primary">
           Shop
         </Link>
         <span className="mx-2">/</span>
-        <Link href={`/shop?category=${product.category}`} className="hover:text-primary">
+        <Link
+          href={`/shop?category=${product.category}`}
+          className="py-1 hover:text-primary"
+        >
           {category.name}
         </Link>
       </nav>
@@ -112,7 +115,7 @@ export default async function ProductPage({
         <div>
           <Link
             href={`/shop?category=${product.category}`}
-            className="eyebrow text-primary hover:underline"
+            className="eyebrow inline-block py-1.5 text-primary hover:underline"
           >
             {category.name}
           </Link>

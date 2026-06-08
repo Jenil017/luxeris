@@ -83,7 +83,7 @@ export default function CartPage() {
                     type="button"
                     onClick={() => removeItem(line.key)}
                     aria-label={`Remove ${line.name}`}
-                    className="h-fit text-muted transition-colors hover:text-primary"
+                    className="-mr-2 -mt-2 flex h-11 w-11 shrink-0 items-center justify-center text-muted transition-colors hover:text-primary"
                   >
                     <XIcon size={18} />
                   </button>

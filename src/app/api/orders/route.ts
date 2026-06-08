@@ -78,6 +78,15 @@ export async function POST(request: Request) {
   }
   const { customer, items, paymentMethod, couponCode, cashfree } = parsed.data;
 
+  // Must be a signed-in customer to place an order (no guest checkout).
+  const userId = await getCurrentUserId();
+  if (userId === null) {
+    return NextResponse.json(
+      { error: "Please sign in to place your order." },
+      { status: 401 },
+    );
+  }
+
   // Authoritative pricing from the catalog.
   const priced = await priceOrder(items, couponCode);
   if ("error" in priced) {
@@ -127,8 +136,6 @@ export async function POST(request: Request) {
     // Demo mode (no keys) or verified: mark paid.
     paymentStatus = "paid";
   }
-
-  const userId = await getCurrentUserId(); // null for guest checkout
 
   try {
     const [order] = await db

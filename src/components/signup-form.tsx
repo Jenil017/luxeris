@@ -1,0 +1,157 @@
+"use client";
+
+import { useActionState } from "react";
+import Link from "next/link";
+import { signupAction, type SignupState } from "@/lib/actions/auth";
+
+const inputClass =
+  "mt-1.5 w-full rounded-lg border border-line bg-cream px-4 py-2.5 text-sm outline-none focus:border-primary";
+
+export default function SignupForm({ next }: { next?: string }) {
+  const [state, formAction, pending] = useActionState<SignupState, FormData>(
+    signupAction,
+    null,
+  );
+
+  const loginHref = `/login${next ? `?next=${encodeURIComponent(next)}` : ""}`;
+  const onOtpStep = state?.step === "otp";
+
+  return (
+    <div className="mx-auto max-w-md px-4 py-16 sm:px-6">
+      <h1 className="font-display text-4xl">
+        {onOtpStep ? "Verify your email" : "Create account"}
+      </h1>
+      <p className="mt-2 text-muted">
+        {onOtpStep
+          ? "Enter the 6-digit code we emailed you."
+          : "Save your details and track your orders."}
+      </p>
+
+      {state?.step === "otp" && state.notice ? (
+        <p className="mt-6 rounded-lg bg-sage/40 px-3 py-2 text-sm text-primary">
+          {state.notice}
+        </p>
+      ) : null}
+
+      {onOtpStep ? (
+        /* Step 2 — OTP */
+        <form action={formAction} className="mt-8 space-y-4">
+          <input type="hidden" name="intent" value="verify" />
+          <input type="hidden" name="email" value={state.email} />
+          <input type="hidden" name="next" value={state.next} />
+
+          <label className="block">
+            <span className="text-sm font-medium">Verification code</span>
+            <input
+              name="otp"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              pattern="[0-9]{6}"
+              required
+              autoFocus
+              placeholder="123456"
+              className={`${inputClass} tracking-[0.5em] text-center text-lg`}
+            />
+          </label>
+
+          {state.error ? (
+            <p className="rounded-lg bg-berry/10 px-3 py-2 text-sm text-berry">
+              {state.error}
+            </p>
+          ) : null}
+
+          <button
+            type="submit"
+            disabled={pending}
+            className="w-full rounded-full bg-primary px-6 py-3.5 text-sm font-medium text-cream transition-colors hover:bg-primary-dark disabled:opacity-60"
+          >
+            {pending ? "Verifying…" : "Verify & create account"}
+          </button>
+
+          <button
+            type="submit"
+            name="intent"
+            value="resend"
+            disabled={pending}
+            className="w-full py-2 text-sm text-primary hover:underline disabled:opacity-60"
+          >
+            Resend code
+          </button>
+        </form>
+      ) : (
+        /* Step 1 — details */
+        <form action={formAction} className="mt-8 space-y-4">
+          <input type="hidden" name="intent" value="start" />
+          {next ? <input type="hidden" name="next" value={next} /> : null}
+
+          <label className="block">
+            <span className="text-sm font-medium">Name</span>
+            <input name="name" autoComplete="name" className={inputClass} required />
+          </label>
+
+          <label className="block">
+            <span className="text-sm font-medium">Email</span>
+            <input
+              name="email"
+              type="email"
+              autoComplete="email"
+              className={inputClass}
+              required
+            />
+          </label>
+
+          <label className="block">
+            <span className="text-sm font-medium">Phone (optional)</span>
+            <input
+              name="phone"
+              type="tel"
+              inputMode="numeric"
+              autoComplete="tel"
+              maxLength={10}
+              pattern="[6-9][0-9]{9}"
+              title="Enter a valid 10-digit Indian mobile number"
+              className={inputClass}
+            />
+          </label>
+
+          <label className="block">
+            <span className="text-sm font-medium">Password</span>
+            <input
+              name="password"
+              type="password"
+              autoComplete="new-password"
+              minLength={8}
+              className={inputClass}
+              required
+            />
+            <span className="mt-1 block text-xs text-muted">
+              At least 8 characters, with letters and numbers.
+            </span>
+          </label>
+
+          {state?.step === "details" && state.error ? (
+            <p className="rounded-lg bg-berry/10 px-3 py-2 text-sm text-berry">
+              {state.error}
+            </p>
+          ) : null}
+
+          <button
+            type="submit"
+            disabled={pending}
+            className="w-full rounded-full bg-primary px-6 py-3.5 text-sm font-medium text-cream transition-colors hover:bg-primary-dark disabled:opacity-60"
+          >
+            {pending ? "Sending code…" : "Continue"}
+          </button>
+        </form>
+      )}
+
+      <p className="mt-6 text-sm text-muted">
+        Already have an account?{" "}
+        <Link href={loginHref} className="text-primary hover:underline">
+          Sign in
+        </Link>
+      </p>
+    </div>
+  );
+}

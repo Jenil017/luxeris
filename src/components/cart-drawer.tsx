@@ -105,7 +105,7 @@ export default function CartDrawer() {
                         type="button"
                         onClick={() => removeItem(line.key)}
                         aria-label={`Remove ${line.name}`}
-                        className="text-muted transition-colors hover:text-primary"
+                        className="-mr-2 -mt-2 flex h-10 w-10 shrink-0 items-center justify-center text-muted transition-colors hover:text-primary"
                       >
                         <XIcon size={16} />
                       </button>

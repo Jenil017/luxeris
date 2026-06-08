@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import CustomerAuthForm from "@/components/customer-auth-form";
+import SignupForm from "@/components/signup-form";
 
 export const metadata: Metadata = { title: "Create account" };
 
@@ -9,5 +9,5 @@ export default async function SignupPage({
   searchParams: Promise<{ next?: string }>;
 }) {
   const { next } = await searchParams;
-  return <CustomerAuthForm mode="signup" next={next} />;
+  return <SignupForm next={next} />;
 }

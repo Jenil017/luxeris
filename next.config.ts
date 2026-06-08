@@ -65,6 +65,18 @@ const nextConfig: NextConfig = {
     return [
       // Global security headers on every route.
       { source: "/:path*", headers: securityHeaders },
+      // The service worker must never be cached, so updates ship immediately,
+      // and is allowed to control the whole origin.
+      {
+        source: "/sw.js",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "no-cache, no-store, must-revalidate",
+          },
+          { key: "Service-Worker-Allowed", value: "/" },
+        ],
+      },
       // Authenticated areas must never be cached by shared/proxy caches.
       {
         source: "/account/:path*",

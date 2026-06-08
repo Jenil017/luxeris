@@ -4,7 +4,12 @@ import { revalidatePath } from "next/cache";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { addresses } from "@/lib/db/schema";
-import { getCurrentUserId } from "@/lib/session";
+import {
+  getCurrentUserId,
+  getSession,
+  revokeSessionJti,
+  revokeOtherSessions,
+} from "@/lib/session";
 
 export async function addAddress(formData: FormData) {
   const userId = await getCurrentUserId();
@@ -62,5 +67,22 @@ export async function setDefaultAddress(formData: FormData) {
     .update(addresses)
     .set({ isDefault: true })
     .where(and(eq(addresses.id, id), eq(addresses.userId, userId)));
+  revalidatePath("/account");
+}
+
+/* -------------------------- Device sessions -------------------------- */
+
+export async function revokeDeviceSession(formData: FormData) {
+  const session = await getSession();
+  if (!session || session.role !== "customer") throw new Error("Unauthorized");
+  const jti = String(formData.get("jti") || "");
+  if (jti) await revokeSessionJti(Number(session.sub), jti);
+  revalidatePath("/account");
+}
+
+export async function signOutOtherDevices() {
+  const session = await getSession();
+  if (!session || session.role !== "customer") throw new Error("Unauthorized");
+  await revokeOtherSessions(Number(session.sub), String(session.jti || ""));
   revalidatePath("/account");
 }

@@ -16,10 +16,13 @@ function secret() {
   return new TextEncoder().encode(s);
 }
 
-export async function createSession(payload: SessionPayload): Promise<string> {
+export async function createSession(
+  payload: SessionPayload,
+  jti: string,
+): Promise<string> {
   return new SignJWT(payload)
     .setProtectedHeader({ alg: "HS256" })
-    .setJti(crypto.randomUUID()) // unique id so the token can be revoked on logout
+    .setJti(jti) // unique id so the token can be revoked / listed as a device
     .setIssuedAt()
     .setExpirationTime("30d")
     .sign(secret());

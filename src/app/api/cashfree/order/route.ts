@@ -10,6 +10,7 @@ import {
 import { SITE } from "@/lib/site";
 import { isSameOrigin } from "@/lib/origin";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
+import { getCurrentUserId } from "@/lib/session";
 
 const bodySchema = z.object({
   customer: z.object({
@@ -60,6 +61,14 @@ export async function POST(request: Request) {
     );
   }
   const { customer, items, couponCode } = parsed.data;
+
+  // Must be a signed-in customer to start a payment.
+  if ((await getCurrentUserId()) === null) {
+    return NextResponse.json(
+      { error: "Please sign in to continue to payment." },
+      { status: 401 },
+    );
+  }
 
   // Authoritative amount from the catalog (never trust the client).
   const priced = await priceOrder(items, couponCode);

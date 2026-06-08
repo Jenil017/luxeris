@@ -13,6 +13,11 @@
 # testing
 /coverage
 
+# responsive QA harness outputs (regenerate via: node scripts/qa-responsive.mjs)
+/qa-screenshots
+/qa-report.json
+/.qa-server.log
+
 # next.js
 /.next/
 /out/

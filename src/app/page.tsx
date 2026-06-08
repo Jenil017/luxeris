@@ -157,17 +157,21 @@ export default async function HomePage() {
             </Link>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            {["Before", "After"].map((label) => (
+            {[
+              { label: "Before", src: "/before.png" },
+              { label: "After", src: "/after.png" },
+            ].map(({ label, src }) => (
               <figure
                 key={label}
-                className="relative flex aspect-[4/5] items-center justify-center overflow-hidden rounded-card border border-line bg-linear-to-br from-sage to-cream-dark"
+                className="relative aspect-[5/4] overflow-hidden rounded-card border border-line bg-cream-dark"
               >
-                <figcaption className="absolute left-3 top-3 rounded-full bg-cream/90 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-primary">
-                  {label}
-                </figcaption>
-                <span className="px-4 text-center text-xs text-muted">
-                  Add your {label.toLowerCase()} photo
-                </span>
+                <Image
+                  src={src}
+                  alt={`${label} using Luxeris — real results over 6–8 weeks`}
+                  fill
+                  sizes="(max-width: 768px) 45vw, 22vw"
+                  className="object-cover"
+                />
               </figure>
             ))}
           </div>

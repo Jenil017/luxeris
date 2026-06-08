@@ -34,7 +34,7 @@ export default function Header() {
         {/* Mobile menu toggle */}
         <button
           type="button"
-          className="md:hidden -ml-1 p-1 text-ink"
+          className="md:hidden -ml-2 p-2 text-ink"
           aria-label="Open menu"
           aria-expanded={menuOpen}
           onClick={() => setMenuOpen((v) => !v)}
@@ -60,7 +60,7 @@ export default function Header() {
               <Link
                 key={item.label}
                 href={item.href}
-                className={`text-sm transition-colors hover:text-primary ${
+                className={`py-2 text-sm transition-colors hover:text-primary ${
                   active ? "text-primary" : "text-ink"
                 }`}
               >
@@ -75,14 +75,14 @@ export default function Header() {
           <Link
             href="/account"
             aria-label="My account"
-            className="p-1 text-ink transition-colors hover:text-primary"
+            className="p-2 text-ink transition-colors hover:text-primary"
           >
             <UserIcon size={23} />
           </Link>
           <button
             type="button"
             onClick={openCart}
-            className="relative p-1 text-ink transition-colors hover:text-primary"
+            className="relative p-2 text-ink transition-colors hover:text-primary"
             aria-label={`Open bag${showCount ? `, ${count} items` : ""}`}
           >
             <BagIcon size={24} />

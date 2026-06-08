@@ -19,8 +19,9 @@ export async function proxy(req: NextRequest) {
     }
   }
 
-  // Customer account area — require any logged-in session.
-  if (pathname.startsWith("/account")) {
+  // Customer-only areas — require any logged-in session. Checkout/payment is
+  // gated too (like Amazon/Flipkart): you must sign in before paying.
+  if (pathname.startsWith("/account") || pathname.startsWith("/checkout")) {
     if (!session) {
       const url = req.nextUrl.clone();
       url.pathname = "/login";
@@ -33,5 +34,5 @@ export async function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/admin/:path*", "/account/:path*"],
+  matcher: ["/admin/:path*", "/account/:path*", "/checkout/:path*"],
 };
