@@ -1,6 +1,8 @@
+import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 import ProductCard from "@/components/product-card";
+import JsonLd from "@/components/json-ld";
 import { CATEGORIES } from "@/lib/products";
 import { getFeatured } from "@/lib/catalog";
 import { formatINR } from "@/lib/format";
@@ -8,9 +10,15 @@ import Stars from "@/components/stars";
 import FaqList from "@/components/faq";
 import { FEATURED_TESTIMONIALS } from "@/lib/reviews";
 import { GENERAL_FAQS } from "@/lib/faqs";
+import { faqLd } from "@/lib/seo";
 import { ArrowRightIcon, LeafIcon, SparkleIcon, ShieldIcon } from "@/components/icons";
 
-export const dynamic = "force-dynamic";
+// Refresh in the background (ISR) for fast first byte while staying current.
+export const revalidate = 600;
+
+export const metadata: Metadata = {
+  alternates: { canonical: "/" },
+};
 
 const CATEGORY_ORDER = ["skincare", "haircare", "homecare"] as const;
 
@@ -19,6 +27,7 @@ export default async function HomePage() {
 
   return (
     <>
+      <JsonLd data={faqLd(GENERAL_FAQS)} />
       {/* ---------------------------------------------------------- HERO */}
       <section className="relative overflow-hidden bg-cream">
         <div className="mx-auto grid max-w-7xl items-center gap-12 px-4 py-16 sm:px-6 md:grid-cols-2 md:py-24">

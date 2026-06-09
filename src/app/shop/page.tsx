@@ -1,18 +1,59 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import ProductCard from "@/components/product-card";
+import JsonLd from "@/components/json-ld";
 import { CATEGORIES } from "@/lib/products";
 import { getAllProducts } from "@/lib/catalog";
+import { breadcrumbLd, itemListLd } from "@/lib/seo";
 import type { CategoryId } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-export const metadata: Metadata = {
-  title: "Shop",
-  description: "Shop all products — skincare, haircare and home care.",
-};
-
 const CATEGORY_IDS = Object.keys(CATEGORIES) as CategoryId[];
+
+function resolveCategory(value?: string): CategoryId | undefined {
+  return CATEGORY_IDS.includes(value as CategoryId)
+    ? (value as CategoryId)
+    : undefined;
+}
+
+export async function generateMetadata({
+  searchParams,
+}: {
+  searchParams: Promise<{ category?: string; q?: string }>;
+}): Promise<Metadata> {
+  const { category, q } = await searchParams;
+  const activeCategory = resolveCategory(category);
+
+  // Search-result pages add no indexable value and create endless URL variants
+  // — keep them out of the index but let crawlers follow through to products.
+  if (q && q.trim()) {
+    return {
+      title: "Search",
+      robots: { index: false, follow: true },
+    };
+  }
+
+  if (activeCategory) {
+    const c = CATEGORIES[activeCategory];
+    return {
+      title: `${c.name} — Shop ${c.name} Online in India`,
+      description: `${c.blurb} Shop Luxeris ${c.name.toLowerCase()} online — free shipping over ₹699, Cash on Delivery across India.`,
+      alternates: { canonical: `/shop?category=${activeCategory}` },
+      openGraph: {
+        title: `${c.name} · Luxeris`,
+        description: c.blurb,
+      },
+    };
+  }
+
+  return {
+    title: "Shop All Products",
+    description:
+      "Shop all Luxeris skincare, haircare and home care — pomegranate retinol night creams, rosemary hair-growth shampoo and more. Shipped across India with COD.",
+    alternates: { canonical: "/shop" },
+  };
+}
 
 function Chip({
   href,
@@ -43,9 +84,7 @@ export default async function ShopPage({
   searchParams: Promise<{ category?: string; q?: string }>;
 }) {
   const { category, q } = await searchParams;
-  const activeCategory = CATEGORY_IDS.includes(category as CategoryId)
-    ? (category as CategoryId)
-    : undefined;
+  const activeCategory = resolveCategory(category);
   const query = (q ?? "").trim().slice(0, 80).toLowerCase();
 
   const allProducts = await getAllProducts();
@@ -65,11 +104,37 @@ export default async function ShopPage({
       ? CATEGORIES[activeCategory].name
       : "All Products";
 
+  const crumbs = [
+    { name: "Home", url: "/" },
+    { name: "Shop", url: "/shop" },
+    ...(activeCategory
+      ? [
+          {
+            name: CATEGORIES[activeCategory].name,
+            url: `/shop?category=${activeCategory}`,
+          },
+        ]
+      : []),
+  ];
+
   return (
     <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
+      {/* Search-result pages are noindex, so only emit listing schema otherwise. */}
+      {!query ? (
+        <>
+          <JsonLd data={breadcrumbLd(crumbs)} />
+          <JsonLd data={itemListLd(products, heading)} />
+        </>
+      ) : null}
+
       <header className="border-b border-line pb-8">
         <p className="eyebrow text-muted">Shop</p>
         <h1 className="mt-2 font-display text-4xl sm:text-5xl">{heading}</h1>
+        {activeCategory && !query ? (
+          <p className="mt-3 max-w-2xl text-muted">
+            {CATEGORIES[activeCategory].blurb}
+          </p>
+        ) : null}
         <p className="mt-2 text-sm text-muted">
           {products.length} {products.length === 1 ? "product" : "products"}
         </p>

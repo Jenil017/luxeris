@@ -12,6 +12,8 @@ import FaqList from "@/components/faq";
 import { getReviews } from "@/lib/reviews";
 import { CATEGORY_FAQS } from "@/lib/faqs";
 import { SITE } from "@/lib/site";
+import { breadcrumbLd, faqLd, productLd } from "@/lib/seo";
+import JsonLd from "@/components/json-ld";
 import { CheckIcon } from "@/components/icons";
 
 // Catalog changes infrequently — prerender every product at build and refresh
@@ -59,40 +61,20 @@ export default async function ProductPage({
     .filter((p) => p.slug !== product.slug)
     .slice(0, 4);
   const reviews = getReviews(product.slug);
+  const faqs = CATEGORY_FAQS[product.category] ?? [];
 
-  const jsonLd = {
-    "@context": "https://schema.org",
-    "@type": "Product",
-    name: product.name,
-    image: (product.gallery?.length ? product.gallery : [product.image]).map(
-      (p) => `${SITE.url}${p}`,
-    ),
-    description: product.shortDescription,
-    brand: { "@type": "Brand", name: SITE.name },
-    category: category.name,
-    aggregateRating: {
-      "@type": "AggregateRating",
-      ratingValue: product.rating,
-      reviewCount: product.reviewCount,
-    },
-    offers: {
-      "@type": "Offer",
-      priceCurrency: "INR",
-      price: product.price,
-      availability:
-        product.stock === 0
-          ? "https://schema.org/OutOfStock"
-          : "https://schema.org/InStock",
-      url: `${SITE.url}/products/${product.slug}`,
-    },
-  };
+  const breadcrumb = breadcrumbLd([
+    { name: "Home", url: "/" },
+    { name: "Shop", url: "/shop" },
+    { name: category.name, url: `/shop?category=${product.category}` },
+    { name: product.name, url: `/products/${product.slug}` },
+  ]);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
-      />
+      <JsonLd data={productLd(product)} />
+      <JsonLd data={breadcrumb} />
+      {faqs.length ? <JsonLd data={faqLd(faqs)} /> : null}
       {/* Breadcrumb */}
       <nav className="flex flex-wrap items-center text-xs text-muted">
         <Link href="/" className="py-1 hover:text-primary">
@@ -194,7 +176,7 @@ export default async function ProductPage({
       <section className="mt-16 border-t border-line pt-12">
         <h2 className="font-display text-3xl">Questions, answered</h2>
         <div className="mt-6 max-w-3xl">
-          <FaqList items={CATEGORY_FAQS[product.category] ?? []} />
+          <FaqList items={faqs} />
         </div>
       </section>
 

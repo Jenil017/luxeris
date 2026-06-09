@@ -8,7 +8,9 @@ import Footer from "@/components/footer";
 import CartDrawer from "@/components/cart-drawer";
 import WhatsAppButton from "@/components/whatsapp-button";
 import ServiceWorkerRegister from "@/components/service-worker-register";
+import JsonLd from "@/components/json-ld";
 import { SITE } from "@/lib/site";
+import { organizationLd, websiteLd } from "@/lib/seo";
 
 // Distinctive, characterful pairing (avoids generic Inter/Arial):
 // Fraunces — a soft, high-contrast "old-style" serif for display.
@@ -42,7 +44,6 @@ export const metadata: Metadata = {
     "skincare India",
     "home care",
   ],
-  alternates: { canonical: "/" },
   openGraph: {
     title: "Luxeris — Skincare, Haircare & Home Care",
     description:
@@ -50,6 +51,7 @@ export const metadata: Metadata = {
     type: "website",
     siteName: "Luxeris",
     url: SITE.url,
+    locale: "en_IN",
   },
   twitter: {
     card: "summary_large_image",
@@ -84,6 +86,8 @@ export default function RootLayout({
       className={`${hanken.variable} ${fraunces.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-cream text-ink">
+        <JsonLd data={organizationLd()} />
+        <JsonLd data={websiteLd()} />
         <a href="#main" className="skip-link">
           Skip to content
         </a>
