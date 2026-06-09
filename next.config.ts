@@ -7,6 +7,9 @@ const isProd = process.env.NODE_ENV === "production";
 //  - Cashfree checkout SDK + payment iframe
 //  - Vercel Analytics beacon
 //  - product images served from Vercel Blob / inline SVG placeholders
+//  - admin client-side uploads (browser PUTs the file straight to the Vercel
+//    Blob API at vercel.com/api/blob, with presigned/multipart parts going to
+//    the *.blob.vercel-storage.com store host) — both must be in connect-src
 // `unsafe-inline`/`unsafe-eval` for scripts is only relaxed in development
 // (React Fast Refresh). Production keeps a tighter policy.
 const csp = [
@@ -15,7 +18,7 @@ const csp = [
   `style-src 'self' 'unsafe-inline'`,
   `img-src 'self' data: blob: https://*.public.blob.vercel-storage.com`,
   `font-src 'self' data:`,
-  `connect-src 'self' https://sdk.cashfree.com https://*.cashfree.com https://va.vercel-scripts.com https://vitals.vercel-insights.com`,
+  `connect-src 'self' https://sdk.cashfree.com https://*.cashfree.com https://va.vercel-scripts.com https://vitals.vercel-insights.com https://vercel.com https://*.blob.vercel-storage.com`,
   `frame-src 'self' https://sdk.cashfree.com https://*.cashfree.com`,
   `frame-ancestors 'none'`,
   `base-uri 'self'`,
