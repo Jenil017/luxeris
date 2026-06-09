@@ -55,6 +55,12 @@ const nextConfig: NextConfig = {
     dangerouslyAllowSVG: true,
     contentDispositionType: "attachment",
     contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",
+    // The image optimizer rejects upstream hosts that resolve to a private IP
+    // (SSRF guard). On IPv6/NAT64 dev networks the Blob host resolves to a
+    // `64:ff9b::` address that trips this guard, so optimizing uploaded product
+    // images fails locally. Relax the guard in dev only; production resolves the
+    // Blob host to a public IP, so the protection stays on where it matters.
+    dangerouslyAllowLocalIP: !isProd,
     // Allow product images uploaded to Vercel Blob.
     remotePatterns: [
       {
