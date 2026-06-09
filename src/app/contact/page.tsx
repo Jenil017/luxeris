@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import ContactForm from "@/components/contact-form";
+import { SITE, whatsappConfigured, whatsappDisplay } from "@/lib/site";
 
 export const metadata: Metadata = {
   title: "Contact",
@@ -29,25 +30,23 @@ export default function ContactPage() {
               hello@luxeris.in
             </a>
           </div>
-          <div>
-            <h2 className="eyebrow text-muted">WhatsApp</h2>
-            <a
-              href="https://wa.me/910000000000"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-1.5 block text-ink transition-colors hover:text-primary"
-            >
-              +91 00000 00000
-            </a>
-          </div>
+          {whatsappConfigured ? (
+            <div>
+              <h2 className="eyebrow text-muted">WhatsApp</h2>
+              <a
+                href={`https://wa.me/${SITE.whatsapp}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-1.5 block text-ink transition-colors hover:text-primary"
+              >
+                {whatsappDisplay}
+              </a>
+            </div>
+          ) : null}
           <div>
             <h2 className="eyebrow text-muted">Support hours</h2>
             <p className="mt-1.5 text-ink">Mon–Sat · 10am – 6pm IST</p>
           </div>
-          <p className="rounded-card border border-line bg-cream-dark p-4 text-xs text-muted">
-            Placeholder contact details — replace with your real email, WhatsApp
-            number and hours before launch.
-          </p>
         </aside>
       </div>
     </div>

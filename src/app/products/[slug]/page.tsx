@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CATEGORIES } from "@/lib/products";
-import { getByCategory, getProduct } from "@/lib/catalog";
+import { getAllProducts, getByCategory, getProduct } from "@/lib/catalog";
 import Stars from "@/components/stars";
 import ProductBuyBox from "@/components/product-buy-box";
 import ProductCard from "@/components/product-card";
@@ -14,7 +14,15 @@ import { CATEGORY_FAQS } from "@/lib/faqs";
 import { SITE } from "@/lib/site";
 import { CheckIcon } from "@/components/icons";
 
-export const dynamic = "force-dynamic";
+// Catalog changes infrequently — prerender every product at build and refresh
+// in the background (ISR) for fast TTFB / better Core Web Vitals. Edits appear
+// within the revalidation window; unknown slugs render on demand.
+export const revalidate = 600;
+
+export async function generateStaticParams() {
+  const products = await getAllProducts();
+  return products.map((p) => ({ slug: p.slug }));
+}
 
 export async function generateMetadata({
   params,

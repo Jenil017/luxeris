@@ -40,21 +40,30 @@ function Chip({
 export default async function ShopPage({
   searchParams,
 }: {
-  searchParams: Promise<{ category?: string }>;
+  searchParams: Promise<{ category?: string; q?: string }>;
 }) {
-  const { category } = await searchParams;
+  const { category, q } = await searchParams;
   const activeCategory = CATEGORY_IDS.includes(category as CategoryId)
     ? (category as CategoryId)
     : undefined;
+  const query = (q ?? "").trim().slice(0, 80).toLowerCase();
 
   const allProducts = await getAllProducts();
-  const products = allProducts.filter(
-    (p) => !activeCategory || p.category === activeCategory,
-  );
+  const products = allProducts.filter((p) => {
+    if (activeCategory && p.category !== activeCategory) return false;
+    if (!query) return true;
+    return (
+      p.name.toLowerCase().includes(query) ||
+      (p.tagline ?? "").toLowerCase().includes(query) ||
+      (p.shortDescription ?? "").toLowerCase().includes(query)
+    );
+  });
 
-  const heading = activeCategory
-    ? CATEGORIES[activeCategory].name
-    : "All Products";
+  const heading = query
+    ? `Results for “${q?.trim()}”`
+    : activeCategory
+      ? CATEGORIES[activeCategory].name
+      : "All Products";
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
@@ -66,12 +75,34 @@ export default async function ShopPage({
         </p>
       </header>
 
+      {/* Search */}
+      <form method="get" role="search" className="mt-8 flex gap-2">
+        {activeCategory ? (
+          <input type="hidden" name="category" value={activeCategory} />
+        ) : null}
+        <input
+          type="search"
+          name="q"
+          defaultValue={q ?? ""}
+          maxLength={80}
+          placeholder="Search products…"
+          aria-label="Search products"
+          className="w-full max-w-sm rounded-full border border-line bg-cream px-4 py-2 text-sm outline-none focus:border-primary"
+        />
+        <button
+          type="submit"
+          className="rounded-full bg-primary px-5 py-2 text-sm font-medium text-cream transition-colors hover:bg-primary-dark"
+        >
+          Search
+        </button>
+      </form>
+
       {/* Filters */}
-      <div className="mt-8 flex flex-wrap items-center gap-2">
+      <div className="mt-6 flex flex-wrap items-center gap-2">
         <span className="mr-1 text-xs uppercase tracking-wider text-muted">
           Category
         </span>
-        <Chip href="/shop" active={!activeCategory}>
+        <Chip href={query ? `/shop?q=${encodeURIComponent(query)}` : "/shop"} active={!activeCategory}>
           All
         </Chip>
         {CATEGORY_IDS.map((id) => (
@@ -94,12 +125,16 @@ export default async function ShopPage({
         </div>
       ) : (
         <div className="mt-20 text-center">
-          <p className="text-muted">No products match this filter.</p>
+          <p className="text-muted">
+            {query
+              ? `No products match “${q?.trim()}”.`
+              : "No products match this filter."}
+          </p>
           <Link
             href="/shop"
             className="mt-4 inline-block rounded-full bg-primary px-6 py-3 text-sm font-medium text-cream transition-colors hover:bg-primary-dark"
           >
-            Clear filter
+            {query ? "Clear search" : "Clear filter"}
           </Link>
         </div>
       )}

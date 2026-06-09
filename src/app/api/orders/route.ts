@@ -1,4 +1,5 @@
 import { NextResponse, after } from "next/server";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { orders, orderItems, orderEvents } from "@/lib/db/schema";
@@ -132,9 +133,40 @@ export async function POST(request: Request) {
       }
       gatewayOrderId = cashfree.orderId;
       gatewayPaymentId = await getCashfreePaymentId(cashfree.orderId);
+    } else if (process.env.NODE_ENV === "production") {
+      // Fail CLOSED: without gateway keys we cannot verify payment, so we must
+      // never mark an online order "paid" for free. (Demo "auto-paid" mode is
+      // only acceptable in non-production.)
+      console.error(
+        "Cashfree online payment requested but gateway is not configured in production.",
+      );
+      return NextResponse.json(
+        {
+          error:
+            "Online payment is temporarily unavailable. Please try again shortly or choose Cash on Delivery.",
+        },
+        { status: 503 },
+      );
     }
-    // Demo mode (no keys) or verified: mark paid.
+    // Verified, or non-production demo mode: mark paid.
     paymentStatus = "paid";
+
+    // Idempotency: one gateway payment must map to at most one order. If this
+    // payment reference was already recorded, return that order instead of
+    // minting a duplicate (e.g. a double-submit or a replayed request).
+    if (gatewayOrderId) {
+      const [existing] = await db
+        .select({ id: orders.id })
+        .from(orders)
+        .where(eq(orders.gatewayOrderId, gatewayOrderId))
+        .limit(1);
+      if (existing) {
+        return NextResponse.json({
+          number: orderNumber(existing.id),
+          total: priced.total,
+        });
+      }
+    }
   }
 
   try {

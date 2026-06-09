@@ -80,6 +80,34 @@
   font-weight: 600;
 }
 
+/* Visible keyboard focus on every interactive element (WCAG 2.4.11). Left
+   unlayered so it wins over Tailwind's `outline-none` utility on inputs. Only
+   shows for keyboard/AT users, never on mouse click. */
+:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: 0.25rem;
+}
+
+/* "Skip to content" link — hidden until focused, then slides into view (WCAG 2.4.1). */
+.skip-link {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 100;
+  transform: translateY(-150%);
+  border-radius: 9999px;
+  background: var(--color-primary);
+  color: var(--color-cream);
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  transition: transform 0.2s ease;
+}
+.skip-link:focus {
+  transform: translateY(0);
+}
+
 /* Hide scrollbar for horizontal scrollers but keep functionality */
 .no-scrollbar::-webkit-scrollbar {
   display: none;

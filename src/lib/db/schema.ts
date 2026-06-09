@@ -157,7 +157,10 @@ export const orders = pgTable("orders", {
   total: integer("total").notNull(),
   couponCode: text("coupon_code"),
 
-  gatewayOrderId: text("gateway_order_id"),
+  // Unique so one gateway payment can never back two orders (idempotency
+  // backstop for the app-level check in /api/orders). NULL for COD; Postgres
+  // treats NULLs as distinct, so multiple COD orders are fine.
+  gatewayOrderId: text("gateway_order_id").unique(),
   gatewayPaymentId: text("gateway_payment_id"),
 
   createdAt: timestamp("created_at", { withTimezone: true })

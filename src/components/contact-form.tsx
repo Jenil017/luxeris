@@ -38,6 +38,7 @@ export default function ContactForm() {
             type="text"
             name="name"
             autoComplete="name"
+            maxLength={100}
             className="mt-1.5 w-full rounded-lg border border-line bg-cream px-4 py-2.5 text-sm outline-none focus:border-primary"
           />
         </label>
@@ -48,6 +49,7 @@ export default function ContactForm() {
             type="email"
             name="email"
             autoComplete="email"
+            maxLength={160}
             className="mt-1.5 w-full rounded-lg border border-line bg-cream px-4 py-2.5 text-sm outline-none focus:border-primary"
           />
         </label>
@@ -58,6 +60,7 @@ export default function ContactForm() {
           required
           name="message"
           rows={5}
+          maxLength={2000}
           className="mt-1.5 w-full rounded-lg border border-line bg-cream px-4 py-2.5 text-sm outline-none focus:border-primary"
         />
       </label>

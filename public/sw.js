@@ -9,7 +9,7 @@ const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 const OFFLINE_URL = "/offline";
 
 // Paths that must NEVER be cached — authenticated areas, payment and the API.
-// These mirror the `no-store` rules in next.config.ts / proxy.ts.
+// These mirror the app's no-store rules for authenticated areas.
 const SENSITIVE = [
   /^\/api\//,
   /^\/account/,

@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { SITE } from "@/lib/site";
+import { SITE, whatsappConfigured } from "@/lib/site";
 import { WhatsAppIcon } from "./icons";
 
 // Hidden inside the checkout funnel so the floating button never covers the
@@ -10,6 +10,8 @@ const HIDE_ON = ["/cart", "/checkout"];
 
 export default function WhatsAppButton() {
   const pathname = usePathname();
+  // Never render a button that points at an unconfigured / placeholder number.
+  if (!whatsappConfigured) return null;
   if (HIDE_ON.some((p) => pathname === p || pathname.startsWith(`${p}/`))) {
     return null;
   }

@@ -42,11 +42,20 @@ export const metadata: Metadata = {
     "skincare India",
     "home care",
   ],
+  alternates: { canonical: "/" },
   openGraph: {
     title: "Luxeris — Skincare, Haircare & Home Care",
     description:
       "Clean, effective skincare, haircare & home care, shipped across India.",
     type: "website",
+    siteName: "Luxeris",
+    url: SITE.url,
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Luxeris — Skincare, Haircare & Home Care",
+    description:
+      "Clean, effective skincare, haircare & home care, shipped across India.",
   },
   applicationName: "Luxeris",
   appleWebApp: {
@@ -75,9 +84,14 @@ export default function RootLayout({
       className={`${hanken.variable} ${fraunces.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-cream text-ink">
+        <a href="#main" className="skip-link">
+          Skip to content
+        </a>
         <CartProvider>
           <Header />
-          <main className="flex-1">{children}</main>
+          <main id="main" className="flex-1">
+            {children}
+          </main>
           <Footer />
           <CartDrawer />
           <WhatsAppButton />

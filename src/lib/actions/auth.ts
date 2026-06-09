@@ -10,6 +10,7 @@ import {
   createSession,
   SESSION_COOKIE,
   sessionCookieOptions,
+  SESSION_TTL,
   type SessionPayload,
 } from "@/lib/auth";
 import { rateLimit, clearRateLimit, clientIp } from "@/lib/rate-limit";
@@ -56,11 +57,12 @@ async function throttle(
 
 async function setSession(payload: SessionPayload, remember = true) {
   const jti = crypto.randomUUID();
-  const token = await createSession(payload, jti);
+  const ttl = payload.role === "admin" ? SESSION_TTL.admin : SESSION_TTL.customer;
+  const token = await createSession(payload, jti, ttl.jwt);
   // "Remember me" off → drop maxAge so it becomes a session cookie that expires
-  // when the browser closes.
+  // when the browser closes. Otherwise pin the cookie to the role's lifetime.
   const options = remember
-    ? sessionCookieOptions
+    ? { ...sessionCookieOptions, maxAge: ttl.maxAge }
     : { ...sessionCookieOptions, maxAge: undefined };
   (await cookies()).set(SESSION_COOKIE, token, options);
 
@@ -72,14 +74,19 @@ async function setSession(payload: SessionPayload, remember = true) {
       userId: Number(payload.sub),
       userAgent: h.get("user-agent"),
       ip: clientIp(h),
-      expiresAt: new Date(Date.now() + 60 * 60 * 24 * 30 * 1000),
+      expiresAt: new Date(Date.now() + ttl.maxAge * 1000),
     });
   }
 }
 
 function safeNext(value: FormDataEntryValue | null): string {
   const next = String(value || "");
-  return next.startsWith("/") && !next.startsWith("//") ? next : "";
+  // Only allow a same-origin path: exactly one leading slash, and no
+  // backslashes or control characters. This rejects open-redirect vectors like
+  // `//evil.com`, `/\evil.com` (browsers treat `\` as `/`), and `javascript:…`.
+  if (!/^\/(?!\/)/.test(next)) return "";
+  if (/[\\\x00-\x1f]/.test(next)) return "";
+  return next;
 }
 
 export async function adminLogin(
