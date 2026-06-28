@@ -1,8 +1,6 @@
 import { getProduct } from "./catalog";
 import { couponDiscount, findCoupon } from "./coupons";
-
-export const FREE_SHIP_THRESHOLD = 699;
-export const SHIPPING_FEE = 49;
+import { FREE_SHIP_THRESHOLD, SHIPPING_FEE } from "./shipping";
 
 export interface OrderItemInput {
   slug: string;

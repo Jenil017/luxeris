@@ -8,9 +8,7 @@ import { useCart } from "@/components/cart-context";
 import { formatINR } from "@/lib/format";
 import { couponDiscount, findCoupon, type Coupon } from "@/lib/coupons";
 import { ShieldIcon } from "@/components/icons";
-
-const FREE_SHIP_THRESHOLD = 699;
-const SHIPPING_FEE = 49;
+import { shippingFor } from "@/lib/shipping";
 
 interface CashfreeCheckoutOptions {
   paymentSessionId: string;
@@ -69,8 +67,7 @@ export default function CheckoutClient({
   const [couponMsg, setCouponMsg] = useState<string | null>(null);
 
   const discount = coupon ? couponDiscount(coupon, subtotal) : 0;
-  const baseShipping =
-    subtotal === 0 ? 0 : subtotal >= FREE_SHIP_THRESHOLD ? 0 : SHIPPING_FEE;
+  const baseShipping = shippingFor(subtotal);
   const shipping = coupon?.type === "shipping" ? 0 : baseShipping;
   const total = Math.max(0, subtotal - discount) + shipping;
 

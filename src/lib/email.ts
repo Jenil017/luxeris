@@ -44,7 +44,7 @@ function buildHtml(o: OrderEmailData): string {
       <td align="right" style="padding:3px 0;${opts?.strong ? "font-weight:bold;" : ""}color:${opts?.color ?? "#1f2a23"}">${value}</td>
     </tr>`;
 
-  const trackUrl = `${SITE.url}/track-order?order=${o.orderNo}&email=${encodeURIComponent(o.email)}`;
+  const trackUrl = `${SITE.url}/account/orders/${o.orderNo}`;
 
   return `
   <div style="background:#f4f7f0;padding:24px 0;font-family:Arial,Helvetica,sans-serif">
@@ -78,7 +78,7 @@ function buildHtml(o: OrderEmailData): string {
             <p style="margin:16px 0 0;color:#5e6b60;font-size:13px">We'll email you tracking details once your order ships.</p>
           </td></tr>
           <tr><td style="background:#eef2e8;padding:16px 28px;color:#5e6b60;font-size:12px">
-            Luxeris · Made in India · Prices in INR
+            Luxeris · Shipped across India · Prices in INR
           </td></tr>
         </table>
       </td></tr>

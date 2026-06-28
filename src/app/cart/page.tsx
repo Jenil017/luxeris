@@ -5,8 +5,7 @@ import Link from "next/link";
 import { useCart } from "@/components/cart-context";
 import { formatINR } from "@/lib/format";
 import { BagIcon, MinusIcon, PlusIcon, XIcon } from "@/components/icons";
-
-const FREE_SHIP_THRESHOLD = 699;
+import { shippingFor } from "@/lib/shipping";
 
 export default function CartPage() {
   const { lines, subtotal, mrpTotal, hydrated, updateQty, removeItem } =
@@ -40,7 +39,7 @@ export default function CartPage() {
   }
 
   const savings = mrpTotal - subtotal;
-  const shipping = subtotal >= FREE_SHIP_THRESHOLD ? 0 : 49;
+  const shipping = shippingFor(subtotal);
   const total = subtotal + shipping;
 
   return (

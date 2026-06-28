@@ -10,7 +10,7 @@ const ORG_ID = `${SITE.url}/#organization`;
 const WEBSITE_ID = `${SITE.url}/#website`;
 
 const BRAND_DESCRIPTION =
-  "Luxeris makes clean, effective skincare, haircare and home care — pomegranate retinol night creams, rosemary hair-growth shampoo and home essentials — shipped across India with Cash on Delivery.";
+  "Luxeris is a curated store for skincare, haircare and home care — a handpicked edit of genuine products, shipped across India with Cash on Delivery.";
 
 /** The brand entity. Referenced by @id from WebSite and every Product offer. */
 export function organizationLd() {
@@ -22,22 +22,15 @@ export function organizationLd() {
     url: SITE.url,
     logo: `${SITE.url}/icon.svg`,
     image: `${SITE.url}/opengraph-image`,
-    email: SITE.email,
     description: BRAND_DESCRIPTION,
     areaServed: { "@type": "Country", name: "India" },
-    ...(SITE.whatsapp
-      ? {
-          contactPoint: [
-            {
-              "@type": "ContactPoint",
-              contactType: "customer support",
-              telephone: `+${SITE.whatsapp}`,
-              areaServed: "IN",
-              availableLanguage: ["en", "hi"],
-            },
-          ],
-        }
-      : {}),
+    address: {
+      "@type": "PostalAddress",
+      addressLocality: "Bhavnagar",
+      addressRegion: "Gujarat",
+      addressCountry: "IN",
+    },
+    ...(SITE.email ? { email: SITE.email } : {}),
   };
 }
 

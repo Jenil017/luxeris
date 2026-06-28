@@ -1,54 +1,58 @@
 import type { Metadata } from "next";
-import ContactForm from "@/components/contact-form";
-import { SITE, whatsappConfigured, whatsappDisplay } from "@/lib/site";
+import Link from "next/link";
+import { SITE } from "@/lib/site";
+import { WhatsAppIcon } from "@/components/icons";
 
 export const metadata: Metadata = {
   title: "Contact",
-  description: "Get in touch with the Luxeris team.",
+  description:
+    "Reach the Luxeris team on WhatsApp — we're around any time and usually reply within a few hours.",
 };
+
+const waMessage = encodeURIComponent("Hi Luxeris! I have a question.");
 
 export default function ContactPage() {
   return (
-    <div className="mx-auto max-w-5xl px-4 py-16 sm:px-6">
+    <div className="mx-auto max-w-2xl px-4 py-16 sm:px-6">
       <p className="eyebrow text-primary">Contact</p>
       <h1 className="mt-3 font-display text-4xl sm:text-5xl">Get in touch</h1>
-      <p className="mt-3 max-w-xl text-muted">
-        Questions about a product, an order, or a partnership? We&apos;d love to
-        hear from you.
+      <p className="mt-3 text-muted">
+        Questions about a product or an order? The quickest way to reach us is
+        on WhatsApp — message us any time and we&apos;ll get back to you within a
+        few hours.
       </p>
 
-      <div className="mt-12 grid gap-12 md:grid-cols-[1fr_320px]">
-        <ContactForm />
+      <a
+        href={`https://wa.me/${SITE.whatsapp}?text=${waMessage}`}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="mt-8 inline-flex items-center gap-3 rounded-full bg-[#25D366] px-7 py-3.5 text-sm font-medium text-white shadow-soft transition-transform hover:scale-[1.02] active:scale-95"
+      >
+        <WhatsAppIcon size={22} />
+        Chat with us on WhatsApp
+      </a>
 
-        <aside className="space-y-6">
-          <div>
-            <h2 className="eyebrow text-muted">Email</h2>
-            <a
-              href="mailto:hello@luxeris.in"
-              className="mt-1.5 block text-ink transition-colors hover:text-primary"
-            >
-              hello@luxeris.in
-            </a>
-          </div>
-          {whatsappConfigured ? (
-            <div>
-              <h2 className="eyebrow text-muted">WhatsApp</h2>
-              <a
-                href={`https://wa.me/${SITE.whatsapp}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-1.5 block text-ink transition-colors hover:text-primary"
-              >
-                {whatsappDisplay}
-              </a>
-            </div>
-          ) : null}
-          <div>
-            <h2 className="eyebrow text-muted">Support hours</h2>
-            <p className="mt-1.5 text-ink">Mon–Sat · 10am – 6pm IST</p>
-          </div>
-        </aside>
+      <div className="mt-12 grid gap-8 border-t border-line pt-10 sm:grid-cols-2">
+        <div>
+          <h2 className="eyebrow text-muted">Support hours</h2>
+          <p className="mt-1.5 text-ink">Every day, around the clock</p>
+          <p className="text-sm text-muted">
+            Most messages answered within a few hours.
+          </p>
+        </div>
+        <div>
+          <h2 className="eyebrow text-muted">Where we are</h2>
+          <p className="mt-1.5 text-ink">{SITE.location}, India</p>
+        </div>
       </div>
+
+      <p className="mt-10 text-sm text-muted">
+        Already placed an order? You can check its status any time from your{" "}
+        <Link href="/account" className="text-primary hover:underline">
+          account
+        </Link>
+        .
+      </p>
     </div>
   );
 }

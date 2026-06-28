@@ -11,30 +11,43 @@ export default function TermsPage() {
     <LegalPage
       title="Terms & Conditions"
       updated="June 2026"
-      intro="By using this website and placing an order, you agree to the following terms."
+      intro="Luxeris is an online store run as a sole proprietorship based in Bhavnagar, Gujarat, India. By using this website and placing an order, you agree to the terms below."
       sections={[
+        {
+          heading: "Who we are",
+          body: [
+            "Luxeris curates and resells carefully selected skincare, haircare and home-care products. We are not the manufacturer of these products — they are sourced from third parties and sold to you in their original, sealed packaging.",
+          ],
+        },
         {
           heading: "Products & pricing",
           body: [
-            "We do our best to describe and price products accurately. Colours and packaging may vary slightly. Prices are in INR and inclusive of applicable taxes, and may change without notice.",
+            "We describe products as accurately as we can. Packaging, colours and minor formulation details may change at the manufacturer's discretion. Prices are in INR and inclusive of applicable taxes, and may change without notice.",
           ],
         },
         {
           heading: "Orders",
           body: [
-            "All orders are subject to acceptance and availability. We reserve the right to cancel an order and issue a refund if a product is unavailable or a pricing error occurs.",
+            "All orders are subject to acceptance and availability. We may cancel an order and issue a full refund if a product is unavailable or a genuine pricing error has occurred.",
           ],
         },
         {
           heading: "Use of products",
           body: [
-            "Our products are for personal use as directed. Please read the usage instructions and patch test where advised. Discontinue use if irritation occurs.",
+            "Please use products as directed on their packaging — read the instructions, patch test where advised, and discontinue use if irritation occurs. For any medical concern, consult a qualified professional.",
           ],
         },
         {
-          heading: "Liability",
+          heading: "Liability & governing law",
           body: [
             "To the fullest extent permitted by law, Luxeris is not liable for indirect or consequential losses arising from use of the website or products.",
+            "These terms are governed by the laws of India, and any disputes are subject to the jurisdiction of the courts of Bhavnagar, Gujarat.",
+          ],
+        },
+        {
+          heading: "Contact",
+          body: [
+            "Questions about these terms? Reach us on WhatsApp from our Contact page.",
           ],
         },
       ]}

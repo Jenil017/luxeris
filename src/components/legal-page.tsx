@@ -33,12 +33,6 @@ export default function LegalPage({
           </section>
         ))}
       </div>
-
-      <p className="mt-12 rounded-card border border-line bg-cream-dark p-4 text-xs text-muted">
-        This is placeholder policy text. Please review and replace with your
-        finalised terms (and have them checked for legal compliance) before
-        launch.
-      </p>
     </div>
   );
 }

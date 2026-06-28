@@ -6,8 +6,7 @@ import { useEffect } from "react";
 import { useCart } from "./cart-context";
 import { formatINR } from "@/lib/format";
 import { BagIcon, MinusIcon, PlusIcon, XIcon } from "./icons";
-
-const FREE_SHIP_THRESHOLD = 699;
+import { FREE_SHIP_THRESHOLD } from "@/lib/shipping";
 
 export default function CartDrawer() {
   const {

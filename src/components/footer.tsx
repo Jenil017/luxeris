@@ -31,9 +31,9 @@ const COLUMNS = [
 ];
 
 const TRUST = [
-  { icon: TruckIcon, label: "Free shipping over ₹699" },
+  { icon: TruckIcon, label: "Free shipping over ₹600" },
   { icon: ShieldIcon, label: "Secure payments" },
-  { icon: LeafIcon, label: "Clean, thoughtful formulas" },
+  { icon: LeafIcon, label: "Handpicked, genuine products" },
 ];
 
 export default function Footer() {
@@ -58,8 +58,8 @@ export default function Footer() {
         <div className="col-span-2">
           <span className="font-display text-2xl">Luxeris</span>
           <p className="mt-3 max-w-xs text-sm text-muted">
-            Clean, effective skincare, haircare and home care — made for everyday
-            rituals and shipped across India.
+            A handpicked edit of skincare, haircare and home care — genuine
+            products we&apos;ve tried and trust, shipped across India.
           </p>
         </div>
 
@@ -85,7 +85,7 @@ export default function Footer() {
       <div className="border-t border-line">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-2 px-4 py-6 text-xs text-muted sm:flex-row sm:px-6">
           <p>© {new Date().getFullYear()} Luxeris. All rights reserved.</p>
-          <p>Made in India · Prices in INR</p>
+          <p>Shipped across India · Prices in INR</p>
         </div>
       </div>
     </footer>

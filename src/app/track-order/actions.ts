@@ -1,10 +1,8 @@
 "use server";
 
 import { headers } from "next/headers";
-import { asc, eq } from "drizzle-orm";
-import { db } from "@/lib/db";
-import { orders, orderItems, orderEvents } from "@/lib/db/schema";
 import { getCurrentUserId } from "@/lib/session";
+import { getOrderWithDetail } from "@/lib/order-detail";
 import { orderIdFromNumber, orderNumber } from "@/lib/orders";
 import { rateLimit, clientIp } from "@/lib/rate-limit";
 
@@ -54,23 +52,15 @@ export async function trackOrder(
   const id = orderIdFromNumber(orderParam);
   if (!id) return { error: GENERIC_ERR };
 
-  const [o] = await db.select().from(orders).where(eq(orders.id, id)).limit(1);
-  if (!o) return { error: GENERIC_ERR };
+  const detail = await getOrderWithDetail(id);
+  if (!detail) return { error: GENERIC_ERR };
+  const { order: o, items, events } = detail;
 
   // Authorize: either the signed-in owner, or a matching order email.
   const userId = await getCurrentUserId();
   const owns = !!userId && o.userId === userId;
   const emailOk = emailParam === o.email.toLowerCase();
   if (!owns && !emailOk) return { error: GENERIC_ERR };
-
-  const [items, events] = await Promise.all([
-    db.select().from(orderItems).where(eq(orderItems.orderId, id)),
-    db
-      .select()
-      .from(orderEvents)
-      .where(eq(orderEvents.orderId, id))
-      .orderBy(asc(orderEvents.createdAt)),
-  ]);
 
   // Return only the fields the tracker UI needs (no address/phone over the wire).
   return {

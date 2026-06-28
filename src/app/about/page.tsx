@@ -5,7 +5,7 @@ import { ArrowRightIcon } from "@/components/icons";
 export const metadata: Metadata = {
   title: "Our Story",
   description:
-    "Luxeris — clean, effective skincare, haircare and home care made for everyday rituals.",
+    "Why Luxeris exists — a small, honest edit of skincare, haircare and home care, tried and trusted before it earns a place in the store.",
 };
 
 export default function AboutPage() {
@@ -16,12 +16,12 @@ export default function AboutPage() {
         <div className="mx-auto max-w-3xl px-4 py-20 text-center sm:px-6">
           <p className="eyebrow text-primary">Our Story</p>
           <h1 className="mt-4 font-display text-4xl leading-tight sm:text-6xl">
-            Small rituals, made beautifully.
+            The good stuff, gathered in one place.
           </h1>
           <p className="mt-6 text-lg text-muted">
-            Luxeris is built on a simple belief: effective formulas
-            don&apos;t need to be complicated, and good things shouldn&apos;t be
-            out of reach.
+            Luxeris isn&apos;t built on hype. It&apos;s a small, honest edit of
+            skincare, haircare and home care — products we&apos;ve actually used
+            and would happily recommend to the people we care about.
           </p>
         </div>
       </section>
@@ -30,17 +30,22 @@ export default function AboutPage() {
       <section className="mx-auto max-w-3xl px-4 py-16 sm:px-6">
         <div className="space-y-5 text-lg leading-relaxed text-muted">
           <p>
-            We started Luxeris to bring considered, results-led products to
-            everyday Indian homes — without the markups, the jargon, or the
-            overwhelm. Every formula earns its place: proven actives at
-            meaningful levels, plant-forward ingredients, and finishes that feel
-            as good as they work.
+            It started with a handful of products that genuinely worked. Using
+            them day after day, we kept coming back to the same question: why is
+            it so hard to find things that actually do what they promise —
+            without the inflated prices or the endless marketing noise?
           </p>
           <p>
-            From a pomegranate night cream that renews while you sleep, to a
-            rosemary shampoo that supports thicker, stronger hair, to home
-            essentials that make the everyday effortless — we make things we
-            actually want to use ourselves.
+            So we went looking. We dug through the market, compared the options,
+            tried what looked promising, and quietly set aside anything that
+            didn&apos;t hold up. What made it through that process is what you
+            find here — nothing padded out just to fill a catalogue.
+          </p>
+          <p>
+            We don&apos;t manufacture these products, and we won&apos;t pretend
+            otherwise. What we do is choose carefully, price them fairly, pack
+            them properly, and stand behind every order. If something
+            isn&apos;t right, you&apos;ll always reach a real person.
           </p>
         </div>
       </section>
@@ -50,16 +55,16 @@ export default function AboutPage() {
         <div className="grid gap-10 border-t border-line pt-16 sm:grid-cols-3">
           {[
             {
-              title: "Honest formulas",
-              body: "No filler claims. Active ingredients you can read, understand and trust.",
+              title: "Tried, not guessed",
+              body: "Every product earns its spot. If we wouldn't use it ourselves, it doesn't make the shelf.",
             },
             {
               title: "Fair pricing",
-              body: "Premium quality without the premium markup — priced for everyday use.",
+              body: "Quality you can feel, priced for everyday use — without the inflated markups.",
             },
             {
               title: "Made for India",
-              body: "Nationwide shipping, Cash on Delivery, and support that actually responds.",
+              body: "Nationwide shipping, Cash on Delivery, and support that actually replies — any day, any time.",
             },
           ].map((v) => (
             <div key={v.title}>
@@ -73,14 +78,12 @@ export default function AboutPage() {
       {/* CTA */}
       <section className="grain relative overflow-hidden bg-primary text-cream">
         <div className="mx-auto max-w-3xl px-4 py-16 text-center sm:px-6">
-          <h2 className="font-display text-3xl sm:text-4xl">
-            Find your everyday ritual.
-          </h2>
+          <h2 className="font-display text-3xl sm:text-4xl">Have a look around.</h2>
           <Link
             href="/shop"
             className="mt-8 inline-flex items-center gap-2 rounded-full bg-cream px-7 py-3.5 text-sm font-medium text-primary transition-transform hover:scale-[1.02] active:scale-95"
           >
-            Shop the collection <ArrowRightIcon size={18} />
+            Shop the edit <ArrowRightIcon size={18} />
           </Link>
         </div>
       </section>

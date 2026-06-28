@@ -12,7 +12,7 @@ import {
   signOutOtherDevices,
 } from "@/lib/actions/account";
 import { formatINR } from "@/lib/format";
-import { orderNumber } from "@/lib/orders";
+import { orderNumber, STATUS_LABEL } from "@/lib/orders";
 import Link from "next/link";
 
 export const dynamic = "force-dynamic";
@@ -100,6 +100,34 @@ export default async function AccountPage() {
           </button>
         </form>
       </div>
+
+      {/* Latest order — quick-glance status + jump straight to tracking */}
+      {myOrders.length > 0 ? (
+        <Link
+          href={`/account/orders/${orderNumber(myOrders[0].id)}`}
+          className="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-cream-dark p-5 transition-colors hover:border-primary"
+        >
+          <div>
+            <p className="eyebrow text-muted">Latest order</p>
+            <p className="mt-1 font-display text-2xl">
+              #{orderNumber(myOrders[0].id)}
+            </p>
+            <p className="text-sm text-muted">
+              {(itemsByOrder.get(myOrders[0].id) ?? []).reduce(
+                (n, it) => n + it.qty,
+                0,
+              )}{" "}
+              item(s) · {formatINR(myOrders[0].total)}
+            </p>
+          </div>
+          <div className="text-right">
+            <span className="rounded-full bg-sage px-3 py-1 text-sm text-primary">
+              {STATUS_LABEL[myOrders[0].status] ?? myOrders[0].status}
+            </span>
+            <p className="mt-2 text-xs text-primary">View &amp; track →</p>
+          </div>
+        </Link>
+      ) : null}
 
       {/* Addresses */}
       <section className="mt-12">
@@ -254,15 +282,14 @@ export default async function AccountPage() {
             {myOrders.map((o) => (
               <li key={o.id} className="py-4">
                 <div className="flex items-center justify-between">
-                  <div>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     <Link
-                      href={`/track-order?order=${orderNumber(o.id)}`}
+                      href={`/account/orders/${orderNumber(o.id)}`}
                       className="font-medium hover:text-primary"
                     >
                       #{orderNumber(o.id)}
                     </Link>
                     <span className="text-sm text-muted">
-                      {" "}
                       ·{" "}
                       {new Date(o.createdAt).toLocaleDateString("en-IN", {
                         day: "2-digit",
@@ -270,14 +297,17 @@ export default async function AccountPage() {
                         year: "numeric",
                       })}
                     </span>
+                    <span className="rounded-full bg-sage px-2 py-0.5 text-xs text-primary">
+                      {STATUS_LABEL[o.status] ?? o.status}
+                    </span>
                   </div>
                   <div className="text-right">
                     <div className="font-medium">{formatINR(o.total)}</div>
                     <Link
-                      href={`/track-order?order=${orderNumber(o.id)}`}
+                      href={`/account/orders/${orderNumber(o.id)}`}
                       className="text-xs text-primary hover:underline"
                     >
-                      Track →
+                      View &amp; track →
                     </Link>
                   </div>
                 </div>

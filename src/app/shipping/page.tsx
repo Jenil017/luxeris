@@ -16,26 +16,26 @@ export default function ShippingPage() {
         {
           heading: "Delivery time",
           body: [
-            "Orders are processed within 1–2 business days. Delivery typically takes 3–7 business days depending on your location.",
-            "You'll receive tracking details by email and SMS once your order is dispatched.",
+            "Orders are usually dispatched within 1–2 business days. Once on its way, delivery typically takes 3–7 business days depending on your location.",
+            "You can track your order any time from your account, and we'll keep you posted as it moves.",
           ],
         },
         {
           heading: "Shipping charges",
           body: [
-            "Shipping is free on all orders over ₹699. A flat fee of ₹49 applies to orders below that amount.",
+            "Shipping is free on all orders of ₹600 and above. For orders below ₹600, a flat fee of ₹50 applies.",
           ],
         },
         {
-          heading: "Cash on Delivery",
+          heading: "Payment & Cash on Delivery",
           body: [
-            "Cash on Delivery is available across most serviceable pincodes. Simply select it at checkout.",
+            "Cash on Delivery is available across most serviceable pincodes at no extra charge — just choose it at checkout. You can also pay online via Cashfree (UPI, cards, net banking and wallets).",
           ],
         },
         {
           heading: "Delays",
           body: [
-            "Occasionally, deliveries may be delayed due to weather, courier issues or public holidays. If your order is significantly delayed, reach out and we'll help track it down.",
+            "Occasionally deliveries slow down due to weather, courier backlogs or public holidays. If your order seems stuck, message us on WhatsApp and we'll chase it up with our delivery partners.",
           ],
         },
       ]}

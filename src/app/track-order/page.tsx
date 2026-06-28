@@ -1,9 +1,17 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { getCurrentUserId } from "@/lib/session";
 import TrackOrderForm from "./track-order-form";
 
+export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "Track your order" };
 
-export default function TrackOrderPage() {
+export default async function TrackOrderPage() {
+  // Signed-in customers track straight from their order history — no email or
+  // order number to type. This public form stays for logged-out / guest lookups.
+  const userId = await getCurrentUserId();
+  if (userId) redirect("/account");
+
   return (
     <div className="mx-auto max-w-xl px-4 py-16 sm:px-6">
       <p className="eyebrow text-primary">Orders</p>

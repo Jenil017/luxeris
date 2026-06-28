@@ -32,7 +32,7 @@ function Confirmation() {
           </p>
           <p className="mt-1 font-display text-2xl">#{orderNo}</p>
           <Link
-            href={`/track-order?order=${orderNo}`}
+            href={`/account/orders/${orderNo}`}
             className="mt-2 inline-block text-sm text-primary hover:underline"
           >
             Track your order →

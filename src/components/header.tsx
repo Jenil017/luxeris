@@ -25,7 +25,7 @@ export default function Header() {
       {/* Announcement bar */}
       <div className="bg-primary text-cream">
         <p className="mx-auto max-w-7xl px-4 py-2 text-center text-xs tracking-wide">
-          Free shipping across India on orders over ₹699 · Cash on Delivery
+          Free shipping across India on orders over ₹600 · Cash on Delivery
           available
         </p>
       </div>

@@ -46,9 +46,9 @@ export default async function HomePage() {
               className="animate-fade-up mt-6 max-w-md text-lg text-muted"
               style={{ animationDelay: "0.12s" }}
             >
-              Concentrated, plant-forward formulas — pomegranate night creams,
-              rosemary hair growth shampoo and effortless home essentials.
-              Thoughtfully made, shipped across India.
+              A handpicked edit of skincare, haircare and home care —
+              pomegranate night creams, rosemary hair-growth shampoo and
+              effortless home essentials. Tried, trusted, shipped across India.
             </p>
             <div
               className="animate-fade-up mt-9 flex flex-wrap items-center gap-4"
@@ -155,8 +155,9 @@ export default async function HomePage() {
               See the difference
             </h2>
             <p className="mt-4 max-w-md text-muted">
-              Consistency is everything. With regular use, customers report
-              smoother, more even skin and fuller-looking hair over 6–8 weeks.
+              Skincare and haircare reward consistency. Used regularly over 6–8
+              weeks, these are the kinds of products people stick with — and
+              that&apos;s the difference good ingredients make.
             </p>
             <Link
               href="/shop"
@@ -176,7 +177,7 @@ export default async function HomePage() {
               >
                 <Image
                   src={src}
-                  alt={`${label} using Luxeris — real results over 6–8 weeks`}
+                  alt={`${label} — skincare and haircare results come with consistent use`}
                   fill
                   sizes="(max-width: 768px) 45vw, 22vw"
                   className="object-cover"
@@ -225,7 +226,7 @@ export default async function HomePage() {
           <div className="max-w-2xl">
             <p className="eyebrow text-gold-light">Why Luxeris</p>
             <h2 className="mt-3 font-display text-3xl sm:text-4xl">
-              Considered ingredients, honest formulas.
+              Chosen with care, recommended honestly.
             </h2>
           </div>
           <div className="mt-12 grid gap-10 sm:grid-cols-3">
@@ -233,12 +234,12 @@ export default async function HomePage() {
               {
                 icon: SparkleIcon,
                 title: "Proven actives",
-                body: "Retinol, bakuchiol and niacinamide at meaningful, well-tolerated levels.",
+                body: "We look for products built on proven actives — retinol, bakuchiol, niacinamide — not empty claims.",
               },
               {
                 icon: LeafIcon,
                 title: "Plant-forward",
-                body: "Pomegranate and rosemary botanicals at the heart of every formula.",
+                body: "Pomegranate and rosemary botanicals, front and centre.",
               },
               {
                 icon: ShieldIcon,

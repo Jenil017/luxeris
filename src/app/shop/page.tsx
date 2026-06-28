@@ -38,7 +38,7 @@ export async function generateMetadata({
     const c = CATEGORIES[activeCategory];
     return {
       title: `${c.name} — Shop ${c.name} Online in India`,
-      description: `${c.blurb} Shop Luxeris ${c.name.toLowerCase()} online — free shipping over ₹699, Cash on Delivery across India.`,
+      description: `${c.blurb} Shop Luxeris ${c.name.toLowerCase()} online — free shipping over ₹600, Cash on Delivery across India.`,
       alternates: { canonical: `/shop?category=${activeCategory}` },
       openGraph: {
         title: `${c.name} · Luxeris`,

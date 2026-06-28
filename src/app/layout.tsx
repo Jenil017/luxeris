@@ -6,7 +6,6 @@ import { CartProvider } from "@/components/cart-context";
 import Header from "@/components/header";
 import Footer from "@/components/footer";
 import CartDrawer from "@/components/cart-drawer";
-import WhatsAppButton from "@/components/whatsapp-button";
 import ServiceWorkerRegister from "@/components/service-worker-register";
 import JsonLd from "@/components/json-ld";
 import { SITE } from "@/lib/site";
@@ -35,7 +34,7 @@ export const metadata: Metadata = {
     template: "%s · Luxeris",
   },
   description:
-    "Clean, effective skincare, haircare & home care. Pomegranate night creams, rosemary hair growth shampoo and more — shipped across India.",
+    "A handpicked edit of skincare, haircare and home care — pomegranate night creams, rosemary hair-growth shampoo and more, shipped across India with Cash on Delivery.",
   keywords: [
     "pomegranate night cream",
     "retinol bakuchiol",
@@ -47,7 +46,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: "Luxeris — Skincare, Haircare & Home Care",
     description:
-      "Clean, effective skincare, haircare & home care, shipped across India.",
+      "A handpicked edit of skincare, haircare and home care, shipped across India.",
     type: "website",
     siteName: "Luxeris",
     url: SITE.url,
@@ -57,7 +56,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Luxeris — Skincare, Haircare & Home Care",
     description:
-      "Clean, effective skincare, haircare & home care, shipped across India.",
+      "A handpicked edit of skincare, haircare and home care, shipped across India.",
   },
   applicationName: "Luxeris",
   appleWebApp: {
@@ -98,7 +97,6 @@ export default function RootLayout({
           </main>
           <Footer />
           <CartDrawer />
-          <WhatsAppButton />
           <ServiceWorkerRegister />
           <Analytics />
         </CartProvider>

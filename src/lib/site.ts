@@ -21,18 +21,22 @@ function resolveSiteUrl(): string {
   return "https://luxeris.in";
 }
 
-// WhatsApp number, digits only, country code first (e.g. 919876543210).
-// Driven by env so a placeholder can never ship; left empty when unset.
-const WHATSAPP = (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "").replace(
-  /\D/g,
-  "",
-);
+// WhatsApp support number, digits only, country code first (e.g. 919876543210).
+// A real default ships so the Contact button always works; env can override
+// it per-environment.
+const WHATSAPP = (
+  process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "917046245404"
+).replace(/\D/g, "");
 
 export const SITE = {
   name: "Luxeris",
   url: resolveSiteUrl(),
   whatsapp: WHATSAPP,
-  email: "hello@luxeris.in",
+  // Public support email — left empty until the domain/inbox is finalised, so a
+  // placeholder address is never shown or emitted in structured data.
+  email: "",
+  // Where we operate from — shown on the Contact and legal pages.
+  location: "Bhavnagar, Gujarat",
 };
 
 /**
