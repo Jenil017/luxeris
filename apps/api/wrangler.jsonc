@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "lux-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  // Run near Turso (ap-south-1) instead of the visitor's PoP: several DB
+  // round trips per request dominate latency.
+  "placement": { "mode": "smart" },
+  "vars": {
+    "ENVIRONMENT": "production",
+    "SITE_URL": "https://lux-web.jpmsarvaiya645.workers.dev",
+    "WEB_ORIGIN": "https://lux-web.jpmsarvaiya645.workers.dev",
+    "R2_PUBLIC_URL": "https://pub-f7c6ada6715743afa3059bd6a40bbc81.r2.dev",
+    "CASHFREE_ENV": "sandbox"
+  },
+  "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "lux-media" }],
+  // Workers Rate Limiting: period must be 10 or 60 seconds.
+  "ratelimits": [
+    { "name": "RL_STRICT", "namespace_id": "1001", "simple": { "limit": 5, "period": 60 } },
+    { "name": "RL_STANDARD", "namespace_id": "1002", "simple": { "limit": 15, "period": 60 } }
+  ]
+  // Secrets (wrangler secret put): TURSO_DATABASE_URL, TURSO_AUTH_TOKEN,
+  // AUTH_SECRET, ADMIN_EMAIL, ADMIN_PASSWORD, CASHFREE_APP_ID,
+  // CASHFREE_SECRET_KEY, BREVO_API_KEY, ORDER_EMAIL_FROM, ORDER_EMAIL_BCC
+}

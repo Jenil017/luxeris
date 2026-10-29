@@ -1,0 +1,48 @@
+import type { Route } from "./+types/checkout";
+import { useEffect, useState } from "react";
+import RequireRole from "~/components/require-role";
+import CheckoutClient, { type CheckoutInitial } from "~/components/checkout-client";
+import { api } from "~/lib/api";
+import { pageMeta } from "~/lib/meta";
+
+export const meta: Route.MetaFunction = () =>
+  pageMeta({ title: "Checkout", noindex: true });
+
+// Fetch the prefill before mounting CheckoutClient so useState is seeded correctly.
+function CheckoutContent() {
+  const [initial, setInitial] = useState<CheckoutInitial | undefined>();
+  const [ready, setReady] = useState(false);
+
+  useEffect(() => {
+    api<CheckoutInitial>("/account/checkout")
+      .then((data) => setInitial(data))
+      .catch(() => {/* prefill optional — form still works empty */})
+      .finally(() => setReady(true));
+  }, []);
+
+  if (!ready) {
+    return (
+      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+        <div className="h-10 w-48 animate-pulse rounded bg-cream-dark" />
+        <div className="mt-10 grid gap-12 lg:grid-cols-[1fr_380px]">
+          <div className="space-y-4">
+            <div className="h-8 w-40 animate-pulse rounded bg-cream-dark" />
+            <div className="h-12 animate-pulse rounded-lg bg-cream-dark" />
+            <div className="h-12 animate-pulse rounded-lg bg-cream-dark" />
+            <div className="h-12 animate-pulse rounded-lg bg-cream-dark" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return <CheckoutClient initial={initial} />;
+}
+
+export default function CheckoutRoute() {
+  return (
+    <RequireRole role="customer">
+      <CheckoutContent />
+    </RequireRole>
+  );
+}

@@ -1,0 +1,15 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "lux-web",
+  "main": "./workers/app.ts",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "observability": { "enabled": true },
+  // Loaders read Turso (ap-south-1); run near it rather than at the visitor PoP.
+  "placement": { "mode": "smart" },
+  "vars": {
+    "ENVIRONMENT": "production"
+  }
+  // Secrets (wrangler secret put): TURSO_DATABASE_URL, TURSO_AUTH_TOKEN
+  // Build-time (.env.production): SITE_URL, VITE_API_URL, VITE_CF_BEACON_TOKEN
+}
