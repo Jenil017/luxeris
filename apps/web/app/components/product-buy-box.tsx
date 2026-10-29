@@ -3,7 +3,7 @@ import { useNavigate } from "react-router";
 import { useCart } from "./cart-context";
 import AddToCartButton from "./add-to-cart-button";
 import Price from "./price";
-import { MinusIcon, PlusIcon } from "./icons";
+import { MinusIcon, PlusIcon } from "@lux/ui/icons";
 import type { Product } from "@lux/core/types";
 
 export default function ProductBuyBox({ product }: { product: Product }) {

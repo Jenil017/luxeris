@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useCart } from "./cart-context";
-import { BagIcon, CheckIcon } from "./icons";
+import { BagIcon, CheckIcon } from "@lux/ui/icons";
 import type { Product, ProductVariant } from "@lux/core/types";
 
 export default function AddToCartButton({

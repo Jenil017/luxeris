@@ -2,7 +2,7 @@ import { Link } from "react-router";
 import { useEffect } from "react";
 import { useCart } from "./cart-context";
 import { formatINR } from "@lux/core/format";
-import { BagIcon, MinusIcon, PlusIcon, XIcon } from "./icons";
+import { BagIcon, MinusIcon, PlusIcon, XIcon } from "@lux/ui/icons";
 import { FREE_SHIP_THRESHOLD } from "@lux/core/shipping";
 
 export default function CartDrawer() {

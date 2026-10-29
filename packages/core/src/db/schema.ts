@@ -1,4 +1,4 @@
-import { sqliteTable, text, integer, real } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, real, index } from "drizzle-orm/sqlite-core";
 
 // SQLite (Turso) has no native boolean / timestamp / json types:
 //  - booleans   → integer 0/1 (mode "boolean")
@@ -41,18 +41,41 @@ export const emailVerifications = sqliteTable("email_verifications", {
   createdAt: createdAt(),
 });
 
-// Registry of active customer sessions (one row per issued token id) powering
-// the "your devices" list. Revoking deletes the row and denylists the jti.
-export const sessions = sqliteTable("sessions", {
-  jti: text("jti").primaryKey(),
-  userId: integer("user_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  userAgent: text("user_agent"),
-  ip: text("ip"),
-  createdAt: createdAt(),
-  expiresAt: ts("expires_at").notNull(),
-});
+// One row per signed-in device (a refresh-token "family"). The access JWT
+// carries its id (`sid`), and every authenticated request re-reads this row, so
+// revoking it (logout, "sign out other devices", password reset, replayed
+// refresh token) takes effect immediately. Admin sessions have no user row.
+export const authSessions = sqliteTable(
+  "auth_sessions",
+  {
+    id: text("id").primaryKey(),
+    role: text("role").notNull(), // admin | customer
+    userId: integer("user_id").references(() => users.id),
+    userAgent: text("user_agent"),
+    ip: text("ip"),
+    createdAt: createdAt(),
+    lastUsedAt: ts("last_used_at").notNull().$defaultFn(() => new Date()),
+    expiresAt: ts("expires_at").notNull(), // absolute cap, not extended by refresh
+    revokedAt: ts("revoked_at"),
+  },
+  (t) => [index("auth_sessions_user_idx").on(t.userId, t.revokedAt)],
+);
+
+// Refresh tokens, hashed. Rotated on every use: the used row keeps `used_at`,
+// so presenting it again is a replay and revokes the whole session.
+export const refreshTokens = sqliteTable(
+  "refresh_tokens",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => authSessions.id),
+    expiresAt: ts("expires_at").notNull(),
+    usedAt: ts("used_at"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("refresh_tokens_session_idx").on(t.sessionId)],
+);
 
 // Single-use password-reset tokens (only the hash is stored).
 export const passwordResets = sqliteTable("password_resets", {
@@ -63,7 +86,7 @@ export const passwordResets = sqliteTable("password_resets", {
   tokenHash: text("token_hash").notNull(),
   expiresAt: ts("expires_at").notNull(),
   createdAt: createdAt(),
-});
+}, (t) => [index("password_resets_user_idx").on(t.userId), index("password_resets_token_idx").on(t.tokenHash)]);
 
 export const addresses = sqliteTable("addresses", {
   id: id(),
@@ -78,7 +101,7 @@ export const addresses = sqliteTable("addresses", {
   pincode: text("pincode").notNull(),
   isDefault: bool("is_default").notNull().default(false),
   createdAt: createdAt(),
-});
+}, (t) => [index("addresses_user_idx").on(t.userId)]);
 
 /* ------------------------------ Products ----------------------------- */
 export const products = sqliteTable("products", {
@@ -102,11 +125,13 @@ export const products = sqliteTable("products", {
   badges: jsonList("badges"),
   featured: bool("featured").notNull().default(false),
   active: bool("active").notNull().default(true),
+  // Soft delete: a deleted product keeps its row (and slug) for order history.
+  deletedAt: ts("deleted_at"),
   createdAt: createdAt(),
   updatedAt: ts("updated_at")
     .notNull()
     .$defaultFn(() => new Date()),
-});
+}, (t) => [index("products_category_idx").on(t.category), index("products_active_idx").on(t.active, t.deletedAt)]);
 
 export const productVariants = sqliteTable("product_variants", {
   id: id(),
@@ -118,7 +143,7 @@ export const productVariants = sqliteTable("product_variants", {
   price: integer("price").notNull(),
   mrp: integer("mrp").notNull(),
   sortOrder: integer("sort_order").notNull().default(0),
-});
+}, (t) => [index("product_variants_product_idx").on(t.productId)]);
 
 /* ------------------------------- Orders ------------------------------ */
 // All money columns are whole rupees (INR), stored as integers.
@@ -154,7 +179,7 @@ export const orders = sqliteTable("orders", {
   gatewayPaymentId: text("gateway_payment_id"),
 
   createdAt: createdAt(),
-});
+}, (t) => [index("orders_user_idx").on(t.userId), index("orders_status_idx").on(t.status), index("orders_payment_status_idx").on(t.paymentStatus), index("orders_created_idx").on(t.createdAt)]);
 
 export const orderItems = sqliteTable("order_items", {
   id: id(),
@@ -166,7 +191,7 @@ export const orderItems = sqliteTable("order_items", {
   variantLabel: text("variant_label"),
   price: integer("price").notNull(), // unit price in INR
   qty: integer("qty").notNull(),
-});
+}, (t) => [index("order_items_order_idx").on(t.orderId)]);
 
 // Status-change history — drives the customer-facing tracking timeline.
 export const orderEvents = sqliteTable("order_events", {
@@ -177,14 +202,7 @@ export const orderEvents = sqliteTable("order_events", {
   status: text("status").notNull(),
   note: text("note"),
   createdAt: createdAt(),
-});
-
-// Denylist of logged-out / revoked session tokens (by JWT id). A row lives only
-// until the token would have expired anyway.
-export const revokedSessions = sqliteTable("revoked_sessions", {
-  jti: text("jti").primaryKey(),
-  expiresAt: ts("expires_at").notNull(),
-});
+}, (t) => [index("order_events_order_idx").on(t.orderId, t.createdAt)]);
 
 // Stash of a started-but-not-yet-confirmed Cashfree checkout, keyed by the
 // Cashfree order id. Lets the payment webhook (and the browser return) build the
@@ -199,10 +217,33 @@ export const paymentIntents = sqliteTable("payment_intents", {
   payload: text("payload", { mode: "json" }).notNull(), // { customer, priced } — server-built
   status: text("status").notNull().default("pending"),
   createdAt: createdAt(),
-});
+}, (t) => [index("payment_intents_user_idx").on(t.userId)]);
+
+// Append-only audit trail of admin changes. No FKs: the log must outlive what it
+// describes. Never store secrets here.
+export const auditLogs = sqliteTable(
+  "audit_logs",
+  {
+    id: id(),
+    actor: text("actor").notNull(), // "admin" or customer id
+    action: text("action").notNull(), // lower_snake: product_update, order_status, login…
+    entityType: text("entity_type").notNull(),
+    entityId: text("entity_id"),
+    summary: text("summary").notNull(),
+    before: text("before", { mode: "json" }),
+    after: text("after", { mode: "json" }),
+    ip: text("ip"),
+    userAgent: text("user_agent"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("audit_logs_entity_idx").on(t.entityType, t.entityId),
+    index("audit_logs_created_idx").on(t.createdAt),
+  ],
+);
 
 export type User = typeof users.$inferSelect;
-export type SessionRow = typeof sessions.$inferSelect;
+export type AuthSession = typeof authSessions.$inferSelect;
 export type Address = typeof addresses.$inferSelect;
 export type ProductRow = typeof products.$inferSelect;
 export type ProductVariantRow = typeof productVariants.$inferSelect;

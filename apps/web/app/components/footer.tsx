@@ -1,5 +1,5 @@
 import { Link } from "react-router";
-import { TruckIcon, ShieldIcon, LeafIcon } from "./icons";
+import { TruckIcon, ShieldIcon, LeafIcon } from "@lux/ui/icons";
 
 const COLUMNS = [
   {

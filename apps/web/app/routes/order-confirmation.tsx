@@ -1,6 +1,6 @@
 import type { Route } from "./+types/order-confirmation";
 import { Link, useSearchParams } from "react-router";
-import { CheckIcon } from "~/components/icons";
+import { CheckIcon } from "@lux/ui/icons";
 import { pageMeta } from "~/lib/meta";
 
 export const meta: Route.MetaFunction = () =>

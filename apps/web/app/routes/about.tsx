@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 import type { Route } from "./+types/about";
 import { pageMeta } from "~/lib/meta";
-import { ArrowRightIcon } from "~/components/icons";
+import { ArrowRightIcon } from "@lux/ui/icons";
 
 export const meta: Route.MetaFunction = () =>
   pageMeta({

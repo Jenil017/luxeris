@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { XIcon } from "./icons";
+import { XIcon } from "@lux/ui/icons";
 
 // A single, dismissible "Install app" card. Mounted only on /login, so it never
 // appears as a repetitive button elsewhere. It auto-hides when the app is already

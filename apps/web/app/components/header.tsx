@@ -1,7 +1,7 @@
 import { Link, useLocation } from "react-router";
 import { useState } from "react";
 import { useCart } from "./cart-context";
-import { BagIcon, MenuIcon, UserIcon, XIcon } from "./icons";
+import { BagIcon, MenuIcon, UserIcon, XIcon } from "@lux/ui/icons";
 
 const NAV = [
   { href: "/shop", label: "Shop All" },

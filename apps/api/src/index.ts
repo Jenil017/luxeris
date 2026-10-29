@@ -7,19 +7,37 @@ import { checkout } from "./routes/checkout";
 import { admin } from "./routes/admin";
 import type { AppEnv, Ctx } from "./lib";
 
+// Admin endpoints answer only the admin app's origin; storefront endpoints only
+// the storefront's. Token refresh/logout serve both. Auth is a bearer header
+// (no cookies), so credentials mode is never needed.
+const isAdminPath = (path: string) => path.startsWith("/admin") || path.startsWith("/auth/admin");
+const SHARED_PATHS = new Set(["/auth/refresh", "/auth/logout"]);
+const origins = (list: string) => list.split(",").map((o) => o.trim()).filter(Boolean);
+
+function allowedOrigins(c: Ctx): string[] {
+  if (SHARED_PATHS.has(c.req.path)) return [...origins(c.env.WEB_ORIGIN), ...origins(c.env.ADMIN_ORIGIN)];
+  return isAdminPath(c.req.path) ? origins(c.env.ADMIN_ORIGIN) : origins(c.env.WEB_ORIGIN);
+}
+
 const app = new Hono<AppEnv>()
   .use(secureHeaders())
   .use(
     cors({
-      // Storefront origin(s), comma-separated in WEB_ORIGIN. Auth is a bearer
-      // header (no cookies), so credentials mode is not needed.
-      origin: (origin, c: Ctx) =>
-        c.env.WEB_ORIGIN.split(",").map((o) => o.trim()).includes(origin) ? origin : null,
+      origin: (origin, c: Ctx) => (allowedOrigins(c).includes(origin) ? origin : null),
       allowMethods: ["GET", "POST", "DELETE"],
       allowHeaders: ["Authorization", "Content-Type"],
       maxAge: 86400,
     }),
   )
+  // CORS only stops browsers from reading responses; also refuse the request
+  // server-side when a browser sends it from the wrong site.
+  .use(async (c, next) => {
+    const origin = c.req.header("origin");
+    if (origin && isAdminPath(c.req.path) && !allowedOrigins(c).includes(origin)) {
+      return c.json({ error: "Not found" }, 404);
+    }
+    await next();
+  })
   .get("/health", (c) => c.json({ ok: true }))
   .route("/auth", auth)
   .route("/account", account)

@@ -4,7 +4,7 @@ import { CATEGORIES } from "@lux/core/products";
 import Price from "./price";
 import Stars from "./stars";
 import AddToCartButton from "./add-to-cart-button";
-import { ArrowRightIcon } from "./icons";
+import { ArrowRightIcon } from "@lux/ui/icons";
 
 export default function ProductCard({ product }: { product: Product }) {
   const category = CATEGORIES[product.category];

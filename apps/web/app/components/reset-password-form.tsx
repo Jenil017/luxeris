@@ -1,6 +1,7 @@
+import PasswordInput from "@lux/ui/password-input";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { api, ApiError } from "~/lib/api";
+import { api, humanizeError } from "@lux/ui/api";
 import { safeNext } from "~/lib/safe-next";
 
 const inputClass =
@@ -39,7 +40,7 @@ export default function ResetPasswordForm({ token }: { token: string }) {
       navigate(safeNext(data.next) || "/login?reset=1");
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : "Something went wrong. Please try again.",
+        humanizeError(err, "Something went wrong. Please try again."),
       );
       setPending(false);
     }
@@ -55,10 +56,10 @@ export default function ResetPasswordForm({ token }: { token: string }) {
 
         <label className="block">
           <span className="text-sm font-medium">New password</span>
-          <input
+          <PasswordInput
             name="password"
-            type="password"
             autoComplete="new-password"
+            placeholder="At least 8 characters, letters and numbers"
             minLength={8}
             className={inputClass}
             required

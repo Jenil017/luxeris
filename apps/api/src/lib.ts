@@ -7,6 +7,7 @@ export interface Env {
   RL_STANDARD: RateLimit;
   MEDIA: R2Bucket;
   WEB_ORIGIN: string;
+  ADMIN_ORIGIN: string;
   R2_PUBLIC_URL: string;
 }
 
@@ -59,9 +60,34 @@ export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export const PHONE_RE = /^[6-9]\d{9}$/;
 export const PINCODE_RE = /^\d{6}$/;
 
-/** Clamp `?page=` and `?q=` for admin listings. */
-export function listParams(c: Ctx) {
-  const q = (c.req.query("q") ?? "").trim().slice(0, 100);
-  const page = Math.max(1, Math.min(10_000, Number(c.req.query("page")) || 1));
-  return { q, page };
+/* ---------- Query-string parsing for admin lists (never trust the client) ---------- */
+
+export const textParam = (c: Ctx, name: string, max = 100) =>
+  (c.req.query(name) ?? "").trim().slice(0, max);
+
+/** Comma-separated multi-select, filtered to the allowed values. */
+export function listParam<T extends string>(c: Ctx, name: string, allowed: readonly T[]): T[] {
+  const raw = (c.req.query(name) ?? "").split(",").map((v) => v.trim());
+  return raw.filter((v): v is T => (allowed as readonly string[]).includes(v));
+}
+
+/** NaN-safe non-negative integer, or null when absent/invalid. */
+export function intParam(c: Ctx, name: string): number | null {
+  const raw = c.req.query(name);
+  if (raw == null || raw === "") return null;
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 0 ? n : null;
+}
+
+/** `YYYY-MM-DD` → start (or end) of that day in IST, the store's timezone. */
+export function dateParam(c: Ctx, name: string, endOfDay = false): Date | null {
+  const raw = c.req.query(name) ?? "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+  const d = new Date(`${raw}T${endOfDay ? "23:59:59.999" : "00:00:00"}+05:30`);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+export function oneOf<T extends string>(c: Ctx, name: string, allowed: readonly T[]): T | null {
+  const v = c.req.query(name) ?? "";
+  return (allowed as readonly string[]).includes(v) ? (v as T) : null;
 }

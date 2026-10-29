@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import { api, ApiError } from "~/lib/api";
+import { api, humanizeError } from "@lux/ui/api";
 
 const inputClass =
   "mt-1.5 w-full rounded-lg border border-line bg-cream px-4 py-2.5 text-sm outline-none focus:border-primary";
@@ -22,7 +22,7 @@ export default function ForgotPasswordForm() {
       setNotice(data.notice);
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : "Something went wrong. Please try again.",
+        humanizeError(err, "Something went wrong. Please try again."),
       );
     } finally {
       setPending(false);

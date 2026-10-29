@@ -1,0 +1,8 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Static assets only (no Worker script): the admin SPA on its own origin, so
+  // a storefront XSS can never read admin tokens. Headers live in public/_headers.
+  "name": "lux-admin",
+  "compatibility_date": "2026-10-01",
+  "assets": { "directory": "./dist", "not_found_handling": "single-page-application" }
+}

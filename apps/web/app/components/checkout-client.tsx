@@ -3,9 +3,9 @@ import { Link, useNavigate } from "react-router";
 import { useCart } from "~/components/cart-context";
 import { formatINR } from "@lux/core/format";
 import { couponDiscount, findCoupon, type Coupon } from "@lux/core/coupons";
-import { ShieldIcon } from "~/components/icons";
+import { ShieldIcon } from "@lux/ui/icons";
 import { shippingFor } from "@lux/core/shipping";
-import { api, ApiError } from "~/lib/api";
+import { api, ApiError } from "@lux/ui/api";
 
 interface CashfreeCheckoutOptions {
   paymentSessionId: string;

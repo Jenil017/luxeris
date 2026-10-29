@@ -1,4 +1,4 @@
-import { StarIcon } from "./icons";
+import { StarIcon } from "@lux/ui/icons";
 
 export default function Stars({
   rating,

@@ -1,4 +1,4 @@
-import { type RouteConfig, index, layout, prefix, route } from "@react-router/dev/routes";
+import { type RouteConfig, index, route } from "@react-router/dev/routes";
 
 export default [
   // Storefront
@@ -26,20 +26,6 @@ export default [
   route("reset-password", "routes/reset-password.tsx"),
   route("account", "routes/account.tsx"),
   route("account/orders/:id", "routes/account-order.tsx"),
-
-  // Admin
-  ...prefix("admin", [
-    route("login", "routes/admin/login.tsx"),
-    layout("routes/admin/layout.tsx", [
-      index("routes/admin/dashboard.tsx"),
-      route("products", "routes/admin/products.tsx"),
-      route("products/new", "routes/admin/product-new.tsx"),
-      route("products/:id", "routes/admin/product-edit.tsx"),
-      route("orders", "routes/admin/orders.tsx"),
-      route("orders/:id", "routes/admin/order-detail.tsx"),
-      route("customers", "routes/admin/customers.tsx"),
-    ]),
-  ]),
 
   // Resource routes (SEO / PWA)
   route("sitemap.xml", "routes/sitemap.ts"),

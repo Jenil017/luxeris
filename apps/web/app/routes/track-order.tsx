@@ -1,9 +1,9 @@
 import type { Route } from "./+types/track-order";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
-import { api, ApiError } from "~/lib/api";
-import { useSession } from "~/lib/session";
-import OrderTracker from "~/components/order-tracker";
+import { api, humanizeError } from "@lux/ui/api";
+import { useSession } from "@lux/ui/session";
+import OrderTracker from "@lux/ui/order-tracker";
 import { STATUS_LABEL } from "@lux/core/orders";
 import { formatINR } from "@lux/core/format";
 import { pageMeta } from "~/lib/meta";
@@ -56,7 +56,7 @@ function TrackOrderForm() {
       setResult(data.result);
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : "Something went wrong. Please try again.",
+        humanizeError(err, "Something went wrong. Please try again."),
       );
     } finally {
       setPending(false);

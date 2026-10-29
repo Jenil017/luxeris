@@ -2,9 +2,17 @@ import { Hono } from "hono";
 import { eq } from "drizzle-orm";
 import { db } from "@lux/core/db";
 import { users, emailVerifications, passwordResets } from "@lux/core/db/schema";
-import { createSession, SESSION_TTL, type SessionPayload } from "@lux/core/auth";
+import { verifyAccessToken, type SessionPayload } from "@lux/core/auth";
 import { hashPassword, verifyPassword } from "@lux/core/password";
-import { recordSession, revokeSession, revokeAllSessions } from "@lux/core/session";
+import {
+  revokeAllSessions,
+  revokeByRefresh,
+  revokeSession,
+  rotateRefresh,
+  startSession,
+  type TokenPair,
+} from "@lux/core/session";
+import { recordAudit } from "@lux/core/audit";
 import { sendOtpEmail, sendPasswordResetEmail } from "@lux/core/email";
 import { generateOtp, otpHash, randomToken, sha256 } from "@lux/core/tokens";
 import { SITE } from "@lux/core/site";
@@ -37,21 +45,16 @@ const devLog = (msg: string) => {
   if (process.env.ENVIRONMENT !== "production") console.log(`[dev] ${msg}`);
 };
 
-/** Mint a token (and register customer devices). */
-async function issueToken(c: Ctx, payload: SessionPayload): Promise<string> {
-  const jti = crypto.randomUUID();
-  const ttl = payload.role === "admin" ? SESSION_TTL.admin : SESSION_TTL.customer;
-  const token = await createSession(payload, jti, ttl.jwt);
-  if (payload.role === "customer") {
-    await recordSession({
-      jti,
-      userId: Number(payload.sub),
-      userAgent: c.req.header("user-agent") ?? null,
-      ip: clientIp(c),
-      expiresAt: new Date(Date.now() + ttl.maxAge * 1000),
-    });
-  }
-  return token;
+async function refreshFromBody(c: Ctx): Promise<string> {
+  const body: unknown = await c.req.json().catch(() => null);
+  return body && typeof body === "object" && "refreshToken" in body && typeof body.refreshToken === "string"
+    ? body.refreshToken.slice(0, 200)
+    : "";
+}
+
+/** Start a device session and return its first access + refresh pair. */
+function signIn(c: Ctx, p: { role: SessionPayload["role"]; sub: string; name: string; userId: number | null }): Promise<TokenPair> {
+  return startSession({ ...p, userAgent: c.req.header("user-agent") ?? null, ip: clientIp(c) });
 }
 
 export const auth = new Hono<AppEnv>()
@@ -69,8 +72,18 @@ export const auth = new Hono<AppEnv>()
     if (email !== adminEmail || password !== adminPassword)
       return c.json({ error: "Invalid email or password." }, 401);
 
-    const token = await issueToken(c, { sub: "admin", role: "admin", name: "Admin" });
-    return c.json({ token, next: "/admin" });
+    const pair = await signIn(c, { role: "admin", sub: "admin", name: "Admin", userId: null });
+    c.executionCtx.waitUntil(
+      recordAudit({
+        actor: "admin",
+        action: "login",
+        entityType: "session",
+        summary: "Admin signed in",
+        ip: clientIp(c),
+        userAgent: c.req.header("user-agent"),
+      }),
+    );
+    return c.json({ ...pair, next: "/" });
   })
 
   .post("/login", async (c) => {
@@ -90,8 +103,8 @@ export const auth = new Hono<AppEnv>()
     if (!u || !(await verifyPassword(password, u.passwordHash)))
       return c.json({ error: "Invalid email or password." }, 401);
 
-    const token = await issueToken(c, { sub: String(u.id), role: "customer", name: u.name });
-    return c.json({ token, next: next || "/account" });
+    const pair = await signIn(c, { role: "customer", sub: String(u.id), name: u.name, userId: u.id });
+    return c.json({ ...pair, next: next || "/account" });
   })
 
   // Signup is a 3-intent flow (start → otp → verify), mirroring the form steps.
@@ -166,8 +179,8 @@ export const auth = new Hono<AppEnv>()
       await db.delete(emailVerifications).where(eq(emailVerifications.email, email));
       if (!u) return detailsStep("An account with this email already exists. Please sign in.");
 
-      const token = await issueToken(c, { sub: String(u.id), role: "customer", name: u.name });
-      return c.json({ step: "done" as const, token, next: next || "/account" });
+      const pair = await signIn(c, { role: "customer", sub: String(u.id), name: u.name, userId: u.id });
+      return c.json({ step: "done" as const, ...pair, next: next || "/account" });
     }
 
     // intent === "start": validate details, stash a pending (hashed) account, email the code.
@@ -207,9 +220,23 @@ export const auth = new Hono<AppEnv>()
     return otpStep({ notice: `We've emailed a 6-digit code to ${email}.` });
   })
 
+  // Exchange a refresh token for a new pair (rotation; replay revokes the session).
+  .post("/refresh", async (c) => {
+    const throttled = await throttle(c, "refresh", "standard");
+    if (throttled) return c.json({ error: throttled }, 429);
+    const token = await refreshFromBody(c);
+    const pair = token ? await rotateRefresh(token) : null;
+    if (!pair) return c.json({ error: "Your session has ended. Please sign in again." }, 401);
+    return c.json(pair);
+  })
+
   .post("/logout", async (c) => {
-    // Revoke server-side so a captured copy can't be replayed after logout.
-    await revokeSession(bearer(c));
+    // Revoke the device session server-side so neither token can be reused.
+    // The access token may have expired, so the refresh token also identifies it.
+    const payload = await verifyAccessToken(bearer(c));
+    if (payload) await revokeSession(payload.sid);
+    const token = await refreshFromBody(c);
+    if (token) await revokeByRefresh(token);
     return c.json({ ok: true });
   })
 

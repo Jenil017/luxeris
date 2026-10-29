@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { api, ApiError } from "~/lib/api";
-import { setToken } from "~/lib/session";
+import { api, humanizeError } from "@lux/ui/api";
+import { setTokens } from "@lux/ui/session";
+import PasswordInput from "@lux/ui/password-input";
 import { safeNext } from "~/lib/safe-next";
 
 const inputClass =
@@ -15,7 +16,7 @@ type SignupState =
 type SignupResponse =
   | { step: "details"; error?: string }
   | { step: "otp"; email: string; next: string; error?: string; notice?: string }
-  | { step: "done"; token: string; next: string };
+  | { step: "done"; accessToken: string; refreshToken: string; next: string };
 
 export default function SignupForm({ next }: { next?: string }) {
   const navigate = useNavigate();
@@ -33,14 +34,14 @@ export default function SignupForm({ next }: { next?: string }) {
         body: fd,
       });
       if (data.step === "done") {
-        setToken(data.token, true);
+        setTokens(data, true);
         navigate(safeNext(data.next) || "/account");
         return;
       }
       setState(data);
     } catch (err) {
       const msg =
-        err instanceof ApiError ? err.message : "Something went wrong. Please try again.";
+        humanizeError(err, "Something went wrong. Please try again.");
       if (onOtpStep && state?.step === "otp") {
         setState({ ...state, error: msg });
       } else {
@@ -165,10 +166,10 @@ export default function SignupForm({ next }: { next?: string }) {
 
           <label className="block">
             <span className="text-sm font-medium">Password</span>
-            <input
+            <PasswordInput
               name="password"
-              type="password"
               autoComplete="new-password"
+              placeholder="At least 8 characters, letters and numbers"
               minLength={8}
               className={inputClass}
               required

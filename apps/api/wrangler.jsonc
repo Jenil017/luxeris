@@ -12,6 +12,7 @@
     "ENVIRONMENT": "production",
     "SITE_URL": "https://lux-web.jpmsarvaiya645.workers.dev",
     "WEB_ORIGIN": "https://lux-web.jpmsarvaiya645.workers.dev",
+    "ADMIN_ORIGIN": "https://lux-admin.jpmsarvaiya645.workers.dev",
     "R2_PUBLIC_URL": "https://pub-f7c6ada6715743afa3059bd6a40bbc81.r2.dev",
     "CASHFREE_ENV": "sandbox"
   },

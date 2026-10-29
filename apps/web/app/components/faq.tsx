@@ -1,5 +1,5 @@
 import type { Faq } from "@lux/core/faqs";
-import { PlusIcon } from "./icons";
+import { PlusIcon } from "@lux/ui/icons";
 
 export default function FaqList({
   items,

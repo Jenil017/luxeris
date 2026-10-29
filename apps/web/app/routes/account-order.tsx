@@ -1,9 +1,9 @@
 import type { Route } from "./+types/account-order";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
-import { api } from "~/lib/api";
-import RequireRole from "~/components/require-role";
-import OrderTracker from "~/components/order-tracker";
+import { api } from "@lux/ui/api";
+import RequireRole from "@lux/ui/require-role";
+import OrderTracker from "@lux/ui/order-tracker";
 import { STATUS_LABEL, orderNumber } from "@lux/core/orders";
 import { formatINR } from "@lux/core/format";
 import { pageMeta } from "~/lib/meta";

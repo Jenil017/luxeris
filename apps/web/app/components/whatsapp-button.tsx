@@ -1,6 +1,6 @@
 import { useLocation } from "react-router";
 import { SITE, whatsappConfigured } from "@lux/core/site";
-import { WhatsAppIcon } from "./icons";
+import { WhatsAppIcon } from "@lux/ui/icons";
 
 // Hidden inside the checkout funnel so the floating button never covers the
 // order total / primary CTA, and to keep the path to purchase distraction-free.

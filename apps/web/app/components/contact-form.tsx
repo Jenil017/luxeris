@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { CheckIcon } from "./icons";
+import { CheckIcon } from "@lux/ui/icons";
 
 export default function ContactForm() {
   const [submitted, setSubmitted] = useState(false);

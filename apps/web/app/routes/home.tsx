@@ -11,7 +11,7 @@ import ProductCard from "~/components/product-card";
 import Stars from "~/components/stars";
 import FaqList from "~/components/faq";
 import JsonLd from "~/components/json-ld";
-import { ArrowRightIcon, LeafIcon, SparkleIcon, ShieldIcon } from "~/components/icons";
+import { ArrowRightIcon, LeafIcon, SparkleIcon, ShieldIcon } from "@lux/ui/icons";
 
 export async function loader() {
   return { featured: await getFeatured() };

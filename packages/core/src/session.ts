@@ -1,151 +1,190 @@
-import { and, desc, eq, gt, ne } from "drizzle-orm";
-import { verifySession, type SessionPayload } from "./auth";
+// Server-side session lifecycle: one auth_sessions row per signed-in device,
+// short-lived access JWTs that point at it, and rotating refresh tokens.
+import { and, desc, eq, gt, isNull, ne } from "drizzle-orm";
 import { db } from "./db";
-import { revokedSessions, sessions, type SessionRow } from "./db/schema";
+import { authSessions, refreshTokens, users } from "./db/schema";
+import {
+  createAccessToken,
+  SESSION_MAX_AGE_MS,
+  verifyAccessToken,
+  type SessionPayload,
+} from "./auth";
+import { randomToken, sha256 } from "./tokens";
+
+export interface TokenPair {
+  accessToken: string;
+  refreshToken: string;
+}
+
+const now = () => new Date();
+const REUSE_GRACE_MS = 10_000;
+
+async function issueRefresh(sessionId: string, expiresAt: Date): Promise<string> {
+  const token = randomToken();
+  await db.insert(refreshTokens).values({ tokenHash: sha256(token), sessionId, expiresAt });
+  return token;
+}
+
+/** Sign in: create the device session and its first token pair. */
+export async function startSession(opts: {
+  role: SessionPayload["role"];
+  sub: string;
+  name?: string;
+  userId: number | null;
+  userAgent: string | null;
+  ip: string | null;
+}): Promise<TokenPair> {
+  const id = crypto.randomUUID();
+  const expiresAt = new Date(Date.now() + SESSION_MAX_AGE_MS[opts.role]);
+  await db.insert(authSessions).values({
+    id,
+    role: opts.role,
+    userId: opts.userId,
+    userAgent: opts.userAgent?.slice(0, 300) ?? null,
+    ip: opts.ip,
+    expiresAt,
+  });
+  const [accessToken, refreshToken] = await Promise.all([
+    createAccessToken({ sub: opts.sub, role: opts.role, name: opts.name, sid: id }),
+    issueRefresh(id, expiresAt),
+  ]);
+  return { accessToken, refreshToken };
+}
 
 /**
- * Has this token id been revoked (logged out)? Fails open if the
- * `revoked_sessions` table doesn't exist yet (run `npm run db:push`) so auth
- * keeps working before the migration — then becomes fully enforcing after.
+ * Exchange a refresh token for a new pair. The presented token is consumed in
+ * one conditional UPDATE, so two concurrent calls can't both win. Presenting an
+ * already-used token is a replay (stolen copy or a buggy client): the whole
+ * session is revoked so neither party keeps access.
  */
-async function isRevoked(jti: string | undefined): Promise<boolean> {
-  if (!jti) return false;
-  try {
-    const [row] = await db
-      .select({ jti: revokedSessions.jti })
-      .from(revokedSessions)
-      .where(eq(revokedSessions.jti, jti))
+export async function rotateRefresh(token: string): Promise<TokenPair | null> {
+  const tokenHash = sha256(token);
+  const [consumed] = await db
+    .update(refreshTokens)
+    .set({ usedAt: now() })
+    .where(and(eq(refreshTokens.tokenHash, tokenHash), isNull(refreshTokens.usedAt), gt(refreshTokens.expiresAt, now())))
+    .returning({ sessionId: refreshTokens.sessionId });
+
+  if (!consumed) {
+    const [seen] = await db
+      .select({ sessionId: refreshTokens.sessionId, usedAt: refreshTokens.usedAt })
+      .from(refreshTokens)
+      .where(eq(refreshTokens.tokenHash, tokenHash))
       .limit(1);
-    return !!row;
-  } catch (err) {
-    console.warn(
-      "Session revocation check skipped :",
-      err,
-    );
-    return false;
+    // A token reused within a few seconds is almost always a benign race (two
+    // tabs refreshing at once); refuse it without punishing the session. Any
+    // later reuse means a copy exists elsewhere: revoke the whole family.
+    if (seen?.usedAt && Date.now() - seen.usedAt.getTime() > REUSE_GRACE_MS) await revokeSession(seen.sessionId);
+    return null;
   }
+
+  const [row] = await db
+    .select({
+      id: authSessions.id,
+      role: authSessions.role,
+      userId: authSessions.userId,
+      expiresAt: authSessions.expiresAt,
+      revokedAt: authSessions.revokedAt,
+      name: users.name,
+    })
+    .from(authSessions)
+    .leftJoin(users, eq(users.id, authSessions.userId))
+    .where(eq(authSessions.id, consumed.sessionId))
+    .limit(1);
+  if (!row || row.revokedAt || row.expiresAt <= now()) return null;
+  if (row.role === "customer" && row.name == null) return null; // account gone
+
+  const role = row.role as SessionPayload["role"];
+  const [accessToken, refreshToken] = await Promise.all([
+    createAccessToken({
+      sub: role === "admin" ? "admin" : String(row.userId),
+      role,
+      name: role === "admin" ? "Admin" : (row.name ?? undefined),
+      sid: row.id,
+    }),
+    issueRefresh(row.id, row.expiresAt),
+    db.update(authSessions).set({ lastUsedAt: now() }).where(eq(authSessions.id, row.id)),
+  ]);
+  return { accessToken, refreshToken };
 }
 
-/** Verify a bearer token and make sure it hasn't been revoked. */
-export async function getSession(
-  token: string | undefined,
-): Promise<SessionPayload | null> {
-  const session = await verifySession(token);
-  if (!session) return null;
-  if (await isRevoked(session.jti as string | undefined)) return null;
-  return session;
+/**
+ * Verify an access token AND that its session is still live (and, for
+ * customers, that the account still exists). One indexed lookup per request.
+ */
+export async function getSession(token: string | undefined): Promise<SessionPayload | null> {
+  const payload = await verifyAccessToken(token);
+  if (!payload) return null;
+  const [row] = await db
+    .select({ revokedAt: authSessions.revokedAt, expiresAt: authSessions.expiresAt, userName: users.name })
+    .from(authSessions)
+    .leftJoin(users, eq(users.id, authSessions.userId))
+    .where(eq(authSessions.id, payload.sid))
+    .limit(1);
+  if (!row || row.revokedAt || row.expiresAt <= now()) return null;
+  if (payload.role === "customer" && row.userName == null) return null;
+  return payload;
 }
 
-export async function getCurrentUserId(
-  token: string | undefined,
-): Promise<number | null> {
+export async function getCurrentUserId(token: string | undefined): Promise<number | null> {
   const session = await getSession(token);
   if (!session || session.role !== "customer") return null;
   const id = Number(session.sub);
   return Number.isFinite(id) ? id : null;
 }
 
-/** Add a token to the denylist so it can no longer be used (logout). */
-export async function revokeSession(token: string | undefined): Promise<void> {
-  if (!token) return;
-  const session = await verifySession(token);
-  const jti = session?.jti as string | undefined;
-  if (!jti) return;
-  // Keep the row only until the token would expire on its own.
-  const exp = session?.exp as number | undefined;
-  const expiresAt = exp
-    ? new Date(exp * 1000)
-    : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
-  try {
-    await db
-      .insert(revokedSessions)
-      .values({ jti, expiresAt })
-      .onConflictDoNothing();
-    await db.delete(sessions).where(eq(sessions.jti, jti));
-  } catch (err) {
-    console.warn("Could not record session revocation:", err);
-  }
+export async function revokeSession(sessionId: string): Promise<void> {
+  await db
+    .update(authSessions)
+    .set({ revokedAt: now() })
+    .where(and(eq(authSessions.id, sessionId), isNull(authSessions.revokedAt)));
 }
 
-/* ------------------------- Multi-device sessions ------------------------- */
-
-/** Register an issued customer token in the device registry. */
-export async function recordSession(opts: {
-  jti: string;
-  userId: number;
-  userAgent: string | null;
-  ip: string | null;
-  expiresAt: Date;
-}): Promise<void> {
-  try {
-    await db.insert(sessions).values(opts).onConflictDoNothing();
-  } catch (err) {
-    console.warn("Could not record session :", err);
-  }
+/** Revoke the session a refresh token belongs to (logout with an expired access token). */
+export async function revokeByRefresh(token: string): Promise<void> {
+  const [row] = await db
+    .select({ sessionId: refreshTokens.sessionId })
+    .from(refreshTokens)
+    .where(eq(refreshTokens.tokenHash, sha256(token)))
+    .limit(1);
+  if (row) await revokeSession(row.sessionId);
 }
 
-/** Active (non-expired) sessions for a user, newest first. */
-export async function listSessions(userId: number): Promise<SessionRow[]> {
-  try {
-    return await db
-      .select()
-      .from(sessions)
-      .where(and(eq(sessions.userId, userId), gt(sessions.expiresAt, new Date())))
-      .orderBy(desc(sessions.createdAt));
-  } catch {
-    return [];
-  }
+/** Active (non-expired, non-revoked) sessions for a customer, newest first. */
+export async function listSessions(userId: number) {
+  return db
+    .select({
+      id: authSessions.id,
+      userAgent: authSessions.userAgent,
+      ip: authSessions.ip,
+      createdAt: authSessions.createdAt,
+      lastUsedAt: authSessions.lastUsedAt,
+    })
+    .from(authSessions)
+    .where(and(eq(authSessions.userId, userId), isNull(authSessions.revokedAt), gt(authSessions.expiresAt, now())))
+    .orderBy(desc(authSessions.lastUsedAt));
 }
 
 /** Revoke one of the user's sessions (must belong to them). */
-export async function revokeSessionJti(
-  userId: number,
-  jti: string,
-): Promise<void> {
-  const [row] = await db
-    .select({ expiresAt: sessions.expiresAt })
-    .from(sessions)
-    .where(and(eq(sessions.jti, jti), eq(sessions.userId, userId)))
-    .limit(1);
-  if (!row) return;
+export async function revokeUserSession(userId: number, sessionId: string): Promise<void> {
   await db
-    .insert(revokedSessions)
-    .values({ jti, expiresAt: row.expiresAt })
-    .onConflictDoNothing();
-  await db.delete(sessions).where(eq(sessions.jti, jti));
+    .update(authSessions)
+    .set({ revokedAt: now() })
+    .where(and(eq(authSessions.id, sessionId), eq(authSessions.userId, userId), isNull(authSessions.revokedAt)));
 }
 
-/** Revoke every session for a user except the current one ("sign out others"). */
-export async function revokeOtherSessions(
-  userId: number,
-  currentJti: string,
-): Promise<void> {
-  const others = await db
-    .select()
-    .from(sessions)
-    .where(and(eq(sessions.userId, userId), ne(sessions.jti, currentJti)));
-  if (others.length) {
-    await db
-      .insert(revokedSessions)
-      .values(others.map((r) => ({ jti: r.jti, expiresAt: r.expiresAt })))
-      .onConflictDoNothing();
-    await db
-      .delete(sessions)
-      .where(and(eq(sessions.userId, userId), ne(sessions.jti, currentJti)));
-  }
+/** "Sign out other devices". */
+export async function revokeOtherSessions(userId: number, currentSessionId: string): Promise<void> {
+  await db
+    .update(authSessions)
+    .set({ revokedAt: now() })
+    .where(and(eq(authSessions.userId, userId), ne(authSessions.id, currentSessionId), isNull(authSessions.revokedAt)));
 }
 
-/** Revoke all of a user's sessions (e.g. after a password reset). */
+/** Revoke everything for a user (e.g. after a password reset). */
 export async function revokeAllSessions(userId: number): Promise<void> {
-  const rows = await db
-    .select()
-    .from(sessions)
-    .where(eq(sessions.userId, userId));
-  if (rows.length) {
-    await db
-      .insert(revokedSessions)
-      .values(rows.map((r) => ({ jti: r.jti, expiresAt: r.expiresAt })))
-      .onConflictDoNothing();
-  }
-  await db.delete(sessions).where(eq(sessions.userId, userId));
+  await db
+    .update(authSessions)
+    .set({ revokedAt: now() })
+    .where(and(eq(authSessions.userId, userId), isNull(authSessions.revokedAt)));
 }

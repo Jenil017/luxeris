@@ -57,4 +57,6 @@ next-env.d.ts
 worker-configuration.d.ts
 !apps/web/.env.production
 !apps/web/.env.development
+!apps/admin/.env.production
+!apps/admin/.env.development
 dist/

@@ -2,7 +2,7 @@ import { Link } from "react-router";
 import type { Route } from "./+types/contact";
 import { SITE } from "@lux/core/site";
 import { pageMeta } from "~/lib/meta";
-import { WhatsAppIcon } from "~/components/icons";
+import { WhatsAppIcon } from "@lux/ui/icons";
 
 export const meta: Route.MetaFunction = () =>
   pageMeta({

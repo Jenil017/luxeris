@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@lux/core/db";
 import { users, addresses, orders, orderItems } from "@lux/core/db/schema";
-import { listSessions, revokeOtherSessions, revokeSessionJti } from "@lux/core/session";
+import { listSessions, revokeOtherSessions, revokeUserSession } from "@lux/core/session";
 import { getOrderWithDetail } from "@lux/core/order-detail";
 import { orderIdFromNumber } from "@lux/core/orders";
 import { field, PHONE_RE, PINCODE_RE, requireRole, type AppEnv, type Ctx } from "../lib";
@@ -24,7 +24,7 @@ export const account = new Hono<AppEnv>()
   // Everything the account dashboard renders, in one round trip.
   .get("/", async (c) => {
     const userId = userIdOf(c);
-    const currentJti = String(c.get("session").jti ?? "");
+    const currentSid = c.get("session").sid;
     const [user, sessions, addrs, myOrders] = await Promise.all([
       loadUser(userId),
       listSessions(userId),
@@ -41,13 +41,7 @@ export const account = new Hono<AppEnv>()
       user,
       addresses: addrs,
       orders: myOrders.map((o) => ({ ...o, items: items.filter((i) => i.orderId === o.id) })),
-      sessions: sessions.map((s) => ({
-        jti: s.jti,
-        userAgent: s.userAgent,
-        ip: s.ip,
-        createdAt: s.createdAt,
-        current: s.jti === currentJti,
-      })),
+      sessions: sessions.map((s) => ({ ...s, current: s.id === currentSid })),
     });
   })
 
@@ -125,12 +119,12 @@ export const account = new Hono<AppEnv>()
     return c.json({ ok: true });
   })
 
-  .delete("/sessions/:jti", async (c) => {
-    await revokeSessionJti(userIdOf(c), c.req.param("jti"));
+  .delete("/sessions/:id", async (c) => {
+    await revokeUserSession(userIdOf(c), c.req.param("id"));
     return c.json({ ok: true });
   })
 
   .post("/sessions/revoke-others", async (c) => {
-    await revokeOtherSessions(userIdOf(c), String(c.get("session").jti ?? ""));
+    await revokeOtherSessions(userIdOf(c), c.get("session").sid);
     return c.json({ ok: true });
   });

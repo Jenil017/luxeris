@@ -14,7 +14,7 @@ import ProductGallery from "~/components/product-gallery";
 import Reviews from "~/components/reviews";
 import FaqList from "~/components/faq";
 import JsonLd from "~/components/json-ld";
-import { CheckIcon } from "~/components/icons";
+import { CheckIcon } from "@lux/ui/icons";
 
 export async function loader({ params }: Route.LoaderArgs) {
   const product = await getProduct(params.slug);

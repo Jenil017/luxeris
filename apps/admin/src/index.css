@@ -1,0 +1,43 @@
+@import "@lux/ui/theme.css";
+
+/* Admin is a tool: the page is white-on-cream, data reads in the sans. */
+@layer base {
+  body {
+    font-size: 0.875rem;
+  }
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  dialog {
+    color: inherit;
+  }
+  html:has(dialog[open]) {
+    overflow: hidden;
+  }
+  /* Controls are 44px on touch screens even where the desktop size is smaller. */
+  @media (pointer: coarse) {
+    select,
+    input:not([type="checkbox"], [type="radio"], [type="hidden"]) {
+      min-height: 44px;
+    }
+  }
+}
+
+/* Motion conveys state only: overlays arrive, nothing else moves. */
+@keyframes admin-fade { from { opacity: 0; } }
+@keyframes admin-rise { from { opacity: 0; transform: translateY(6px); } }
+@keyframes admin-sheet { from { transform: translateY(100%); } }
+@keyframes admin-drawer { from { transform: translateX(-100%); } }
+
+.pop-in, .toast-in { animation: admin-rise 0.16s cubic-bezier(0.22, 1, 0.36, 1); }
+.drawer[open] { animation: admin-drawer 0.22s cubic-bezier(0.22, 1, 0.36, 1); }
+.sheet[open] { animation: admin-rise 0.18s cubic-bezier(0.22, 1, 0.36, 1); }
+dialog[open]::backdrop { animation: admin-fade 0.18s ease-out; }
+@media (max-width: 639.98px) {
+  .sheet[open] { animation-name: admin-sheet; animation-duration: 0.24s; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pop-in, .toast-in, .drawer[open], .sheet[open], dialog[open]::backdrop { animation: admin-fade 0.01s; }
+  .animate-pulse, .animate-spin { animation-duration: 2.5s; }
+}

@@ -1,16 +1,30 @@
 import { Hono } from "hono";
-import { and, asc, desc, eq, inArray, isNull, like, lt, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, gt, gte, inArray, isNotNull, isNull, like, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@lux/core/db";
 import { products, productVariants, orders, orderItems, orderEvents, users } from "@lux/core/db/schema";
-import { ALL_STATUSES } from "@lux/core/orders";
-import { field, listParams, requireRole, type AppEnv } from "../lib";
+import { ALL_STATUSES, STATUS_LABEL } from "@lux/core/orders";
+import { CATEGORIES } from "@lux/core/products";
+import type { CategoryId } from "@lux/core/types";
+import { auditStatement } from "@lux/core/audit";
+import {
+  clientIp,
+  dateParam,
+  field,
+  intParam,
+  listParam,
+  oneOf,
+  requireRole,
+  textParam,
+  type AppEnv,
+  type Ctx,
+} from "../lib";
 
-const PRODUCTS_PAGE = 20;
-const ORDERS_PAGE = 25;
-const CUSTOMERS_PAGE = 25;
+// Lists use keyset pagination on the primary key (ids are monotonic with
+// created_at, so "newest first" = id desc). `total` is counted over the same
+// WHERE and only sent with the first page — the UI must never sum loaded pages.
+const PAGE_SIZE = 25;
+const LOW_STOCK = 10;
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
-type FormValue = ReturnType<FormData["get"]>;
-
 const IMAGE_TYPES: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",
@@ -18,6 +32,11 @@ const IMAGE_TYPES: Record<string, string> = {
   "image/avif": "avif",
   "image/gif": "gif",
 };
+const CATEGORY_IDS = Object.keys(CATEGORIES) as CategoryId[];
+const PAYMENT_STATUSES = ["paid", "pending"] as const;
+const PAYMENT_METHODS = ["cod", "cashfree"] as const;
+
+type FormValue = ReturnType<FormData["get"]>;
 
 // SQLite LIKE is case-insensitive for ASCII (admin-only search; wildcards harmless).
 const contains = (q: string) => `%${q}%`;
@@ -49,34 +68,144 @@ const parseVariants = (v: FormValue) =>
     })
     .filter((x) => x.variantKey);
 
+// Correlated subqueries must name the OUTER column with its table: inside a
+// select-field sql template Drizzle renders columns unqualified, so
+// `${orders.userId} = ${users.id}` became "user_id" = "id" and resolved both
+// against orders (customer order counts came back wrong once).
+const OUTER_USER_ID = sql.raw(`"users"."id"`);
+const OUTER_ORDER_ID = sql.raw(`"orders"."id"`);
+
+const actorMeta = (c: Ctx) => ({ actor: "admin", ip: clientIp(c), userAgent: c.req.header("user-agent") });
+
+/* ---------------------------- WHERE builders ---------------------------- */
+
+function ordersWhere(c: Ctx): SQL | undefined {
+  const q = textParam(c, "q");
+  const status = listParam(c, "status", ALL_STATUSES);
+  const payment = listParam(c, "payment", PAYMENT_STATUSES);
+  const method = listParam(c, "method", PAYMENT_METHODS);
+  const from = dateParam(c, "from");
+  const to = dateParam(c, "to", true);
+  const min = intParam(c, "min");
+  const max = intParam(c, "max");
+  const orderNo = /^#?\d+$/.test(q) ? Number(q.replace("#", "")) - 1000 : null;
+  return and(
+    q
+      ? or(
+          like(orders.customerName, contains(q)),
+          like(orders.email, contains(q)),
+          like(orders.phone, contains(q)),
+          orderNo && orderNo > 0 ? eq(orders.id, orderNo) : undefined,
+        )
+      : undefined,
+    status.length ? inArray(orders.status, status) : undefined,
+    payment.length ? inArray(orders.paymentStatus, payment) : undefined,
+    method.length ? inArray(orders.paymentMethod, method) : undefined,
+    from ? gte(orders.createdAt, from) : undefined,
+    to ? lte(orders.createdAt, to) : undefined,
+    min != null ? gte(orders.total, min) : undefined,
+    max != null ? lte(orders.total, max) : undefined,
+  );
+}
+
+function productsWhere(c: Ctx): SQL | undefined {
+  const q = textParam(c, "q");
+  const category = listParam(c, "category", CATEGORY_IDS);
+  const state = oneOf(c, "state", ["active", "inactive", "deleted"] as const);
+  const featured = oneOf(c, "featured", ["yes", "no"] as const);
+  const stock = oneOf(c, "stock", ["out", "low", "in"] as const);
+  const min = intParam(c, "min");
+  const max = intParam(c, "max");
+  return and(
+    q ? or(like(products.name, contains(q)), like(products.slug, contains(q))) : undefined,
+    category.length ? inArray(products.category, category) : undefined,
+    // Deleted products are hidden unless asked for explicitly.
+    state === "deleted" ? isNotNull(products.deletedAt) : isNull(products.deletedAt),
+    state === "active" ? eq(products.active, true) : state === "inactive" ? eq(products.active, false) : undefined,
+    featured ? eq(products.featured, featured === "yes") : undefined,
+    stock === "out"
+      ? lte(products.stock, 0)
+      : stock === "low"
+        ? and(gt(products.stock, 0), lt(products.stock, LOW_STOCK))
+        : stock === "in"
+          ? gte(products.stock, LOW_STOCK)
+          : undefined,
+    min != null ? gte(products.price, min) : undefined,
+    max != null ? lte(products.price, max) : undefined,
+  );
+}
+
+function customersWhere(c: Ctx): SQL | undefined {
+  const q = textParam(c, "q");
+  const from = dateParam(c, "from");
+  const to = dateParam(c, "to", true);
+  const hasOrders = oneOf(c, "orders", ["yes", "no"] as const);
+  const placed = exists(db.select({ one: sql`1` }).from(orders).where(sql`${orders.userId} = ${OUTER_USER_ID}`));
+  return and(
+    q ? or(like(users.name, contains(q)), like(users.email, contains(q)), like(users.phone, contains(q))) : undefined,
+    from ? gte(users.createdAt, from) : undefined,
+    to ? lte(users.createdAt, to) : undefined,
+    hasOrders === "yes" ? placed : hasOrders === "no" ? sql`not ${placed}` : undefined,
+  );
+}
+
+/** Keyset page: rows after `cursor`, one extra row to know if there's more. */
+function page<T extends { id: number }>(rows: T[]) {
+  const more = rows.length > PAGE_SIZE;
+  const slice = more ? rows.slice(0, PAGE_SIZE) : rows;
+  return { rows: slice, nextCursor: more ? slice[slice.length - 1]!.id : null };
+}
+
+/* -------------------------------- Routes -------------------------------- */
+
 export const admin = new Hono<AppEnv>()
   .use(requireRole("admin"))
 
+  // Dashboard: actionable counts (each maps to a filtered list) + two
+  // "needs you today" panels. One batch = one round trip to Turso.
   .get("/stats", async (c) => {
-    const [[counts], lowStock, recent] = await Promise.all([
+    const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const liveProduct = and(eq(products.active, true), isNull(products.deletedAt));
+    const [[kpis], toPack, lowStock] = await db.batch([
       db
         .select({
-          products: sql<number>`(select count(*) from ${products})`,
-          orders: sql<number>`(select count(*) from ${orders})`,
-          customers: sql<number>`(select count(*) from ${users})`,
-          revenue: sql<number>`(select coalesce(sum(${orders.total}), 0) from ${orders} where ${orders.paymentStatus} = 'paid')`,
+          toPack: sql<number>`(select count(*) from ${orders} where ${orders.status} = 'confirmed')`,
+          inTransit: sql<number>`(select count(*) from ${orders} where ${orders.status} in ('shipped', 'out_for_delivery'))`,
+          codPending: sql<number>`(select count(*) from ${orders} where ${orders.paymentMethod} = 'cod' and ${orders.paymentStatus} = 'pending' and ${orders.status} != 'cancelled')`,
+          revenue30d: sql<number>`(select coalesce(sum(${orders.total}), 0) from ${orders} where ${orders.paymentStatus} = 'paid' and ${orders.createdAt} >= ${since.getTime()})`,
+          lowStock: sql<number>`(select count(*) from ${products} where ${products.active} = 1 and ${products.deletedAt} is null and ${products.stock} > 0 and ${products.stock} < ${LOW_STOCK})`,
+          outOfStock: sql<number>`(select count(*) from ${products} where ${products.active} = 1 and ${products.deletedAt} is null and ${products.stock} <= 0)`,
+          newCustomers30d: sql<number>`(select count(*) from ${users} where ${users.createdAt} >= ${since.getTime()})`,
         })
         .from(sql`(select 1)`),
+      // Oldest first: the order waiting longest gets packed first.
+      db
+        .select({
+          id: orders.id,
+          customerName: orders.customerName,
+          total: orders.total,
+          paymentMethod: orders.paymentMethod,
+          paymentStatus: orders.paymentStatus,
+          createdAt: orders.createdAt,
+        })
+        .from(orders)
+        .where(eq(orders.status, "confirmed"))
+        .orderBy(asc(orders.id))
+        .limit(8),
       db
         .select({ id: products.id, name: products.name, stock: products.stock })
         .from(products)
-        .where(and(eq(products.active, true), lt(products.stock, 10)))
-        .orderBy(products.stock),
-      db.select().from(orders).orderBy(desc(orders.createdAt)).limit(6),
+        .where(and(liveProduct, lt(products.stock, LOW_STOCK)))
+        .orderBy(asc(products.stock))
+        .limit(8),
     ]);
-    return c.json({ counts, lowStock, recent });
+    return c.json({ kpis, since: since.toISOString(), toPack, lowStock });
   })
 
   .get("/products", async (c) => {
-    const { q, page } = listParams(c);
-    const where = q ? or(like(products.name, contains(q)), like(products.slug, contains(q))) : undefined;
-    const [total, rows] = await Promise.all([
-      db.$count(products, where),
+    const where = productsWhere(c);
+    const cursor = intParam(c, "cursor");
+    const [rows, total] = await Promise.all([
       db
         .select({
           id: products.id,
@@ -89,35 +218,35 @@ export const admin = new Hono<AppEnv>()
           image: products.image,
           active: products.active,
           featured: products.featured,
+          deletedAt: products.deletedAt,
+          updatedAt: products.updatedAt,
         })
         .from(products)
-        .where(where)
+        .where(and(where, cursor != null ? gt(products.id, cursor) : undefined))
         .orderBy(asc(products.id))
-        .limit(PRODUCTS_PAGE)
-        .offset((page - 1) * PRODUCTS_PAGE),
+        .limit(PAGE_SIZE + 1),
+      cursor == null ? db.$count(products, where) : Promise.resolve(null),
     ]);
-    return c.json({ total, page, pageSize: PRODUCTS_PAGE, rows });
+    return c.json({ ...page(rows), total });
   })
 
   .get("/products/:id", async (c) => {
     const id = Number(c.req.param("id"));
-    const [product] = await db.select().from(products).where(eq(products.id, id)).limit(1);
-    if (!product) return c.json({ error: "Not found" }, 404);
-    const variants = await db
-      .select()
-      .from(productVariants)
-      .where(eq(productVariants.productId, id))
-      .orderBy(asc(productVariants.sortOrder));
+    const [[product], variants] = await db.batch([
+      db.select().from(products).where(eq(products.id, id)).limit(1),
+      db.select().from(productVariants).where(eq(productVariants.productId, id)).orderBy(asc(productVariants.sortOrder)),
+    ]);
+    if (!product) return c.json({ error: "We couldn't find this product — it may have been removed." }, 404);
     return c.json({ product, variants });
   })
 
-  // Create (no id) or update (with id). Returns field errors inline.
+  // Create (no id) or update (with id). Field errors come back inline.
   .post("/products", async (c) => {
     const form = await c.req.formData();
     const idRaw = field(form, "id");
     const id = idRaw ? Number(idRaw) : null;
     const slug = field(form, "slug");
-    const name = field(form, "name");
+    const name = field(form, "name").slice(0, 200);
     const price = Number(form.get("price"));
     const mrp = Number(form.get("mrp"));
     const rating = Number(form.get("rating"));
@@ -128,22 +257,22 @@ export const admin = new Hono<AppEnv>()
     const errors: Record<string, string> = {};
     if (!name) errors.name = "Name is required.";
     if (!slug) errors.slug = "Slug is required.";
-    else if (!/^[a-z0-9-]+$/.test(slug)) errors.slug = "Use lowercase letters, numbers and hyphens only.";
-    if (!["skincare", "haircare", "homecare", "wellness"].includes(category))
-      errors.category = "Pick a valid category.";
-    if (!Number.isFinite(price) || price < 0) errors.price = "Price must be 0 or more.";
-    if (!Number.isFinite(mrp) || mrp < 0) errors.mrp = "MRP must be 0 or more.";
-    if (!Number.isFinite(stock) || stock < 0) errors.stock = "Stock must be 0 or more.";
+    else if (!/^[a-z0-9-]{1,120}$/.test(slug)) errors.slug = "Use lowercase letters, numbers and hyphens only.";
+    if (!(CATEGORY_IDS as readonly string[]).includes(category)) errors.category = "Pick a valid category.";
+    if (!Number.isInteger(price) || price < 0) errors.price = "Price must be a whole number of rupees, 0 or more.";
+    if (!Number.isInteger(mrp) || mrp < 0) errors.mrp = "MRP must be a whole number of rupees, 0 or more.";
+    if (!errors.price && !errors.mrp && mrp < price) errors.mrp = "MRP can't be lower than the selling price.";
+    if (!Number.isInteger(stock) || stock < 0) errors.stock = "Stock must be a whole number, 0 or more.";
     if (!Number.isFinite(rating) || rating < 0 || rating > 5) errors.rating = "Rating must be between 0 and 5.";
-    if (!Number.isFinite(reviewCount) || reviewCount < 0) errors.reviewCount = "Review count must be 0 or more.";
-    if (Object.keys(errors).length) return c.json({ errors }, 400);
+    if (!Number.isInteger(reviewCount) || reviewCount < 0) errors.reviewCount = "Review count must be 0 or more.";
+    if (Object.keys(errors).length) return c.json({ error: "Please fix the highlighted fields.", errors }, 400);
 
     const data = {
       slug,
       name,
       category,
-      tagline: field(form, "tagline"),
-      shortDescription: field(form, "shortDescription"),
+      tagline: field(form, "tagline").slice(0, 200),
+      shortDescription: field(form, "shortDescription").slice(0, 500),
       description: lines(form.get("description")),
       highlights: lines(form.get("highlights")),
       ingredients: field(form, "ingredients") || null,
@@ -162,72 +291,102 @@ export const admin = new Hono<AppEnv>()
     };
     const variants = parseVariants(form.get("variants"));
 
-    let productId = id;
-    try {
-      if (id) {
-        await db.update(products).set(data).where(eq(products.id, id));
-      } else {
-        const [row] = await db.insert(products).values(data).returning({ id: products.id });
-        productId = row!.id;
-      }
-    } catch {
-      return c.json({ errors: { slug: "That slug is already in use." } }, 400);
+    const [clash] = await db
+      .select({ id: products.id })
+      .from(products)
+      .where(and(eq(products.slug, slug), id ? sql`${products.id} != ${id}` : undefined))
+      .limit(1);
+    if (clash) return c.json({ error: "Please fix the highlighted fields.", errors: { slug: "That slug is already in use." } }, 400);
+
+    let productId: number;
+    let before: unknown = null;
+    if (id) {
+      const [existing] = await db.select().from(products).where(eq(products.id, id)).limit(1);
+      if (!existing) return c.json({ error: "We couldn't find this product — it may have been removed." }, 404);
+      before = existing;
+      productId = id;
+    } else {
+      const [row] = await db.insert(products).values(data).returning({ id: products.id });
+      productId = row!.id;
     }
 
+    // Product row (on update), its variants and the audit record commit together.
     await db.batch([
-      db.delete(productVariants).where(eq(productVariants.productId, productId!)),
-      ...(variants.length
-        ? [db.insert(productVariants).values(variants.map((v) => ({ ...v, productId: productId! })))]
-        : []),
+      db.delete(productVariants).where(eq(productVariants.productId, productId)),
+      ...(id ? [db.update(products).set(data).where(eq(products.id, productId))] : []),
+      ...(variants.length ? [db.insert(productVariants).values(variants.map((v) => ({ ...v, productId })))] : []),
+      auditStatement({
+        ...actorMeta(c),
+        action: id ? "product_update" : "product_create",
+        entityType: "product",
+        entityId: productId,
+        summary: `${id ? "Updated" : "Created"} product "${name}"`,
+        before,
+        after: { ...data, variants },
+      }),
     ]);
-    return c.json({ ok: true, id: productId });
+    return c.json({ ok: true, id: productId }, id ? 200 : 201);
   })
 
+  // Soft delete: the row (and slug) stays for order history and can be restored.
   .delete("/products/:id", async (c) => {
-    await db.delete(products).where(eq(products.id, Number(c.req.param("id")))); // cascades variants
+    const id = Number(c.req.param("id"));
+    const [p] = await db.select({ name: products.name }).from(products).where(and(eq(products.id, id), isNull(products.deletedAt))).limit(1);
+    if (!p) return c.json({ error: "We couldn't find this product — it may already be deleted." }, 404);
+    await db.batch([
+      db.update(products).set({ deletedAt: new Date(), active: false, updatedAt: new Date() }).where(eq(products.id, id)),
+      auditStatement({ ...actorMeta(c), action: "product_delete", entityType: "product", entityId: id, summary: `Deleted product "${p.name}"` }),
+    ]);
+    return c.json({ ok: true });
+  })
+
+  // Restore comes back inactive, so it never reappears in the store by surprise.
+  .post("/products/:id/restore", async (c) => {
+    const id = Number(c.req.param("id"));
+    const [p] = await db.select({ name: products.name }).from(products).where(and(eq(products.id, id), isNotNull(products.deletedAt))).limit(1);
+    if (!p) return c.json({ error: "We couldn't find a deleted product with that id." }, 404);
+    await db.batch([
+      db.update(products).set({ deletedAt: null, updatedAt: new Date() }).where(eq(products.id, id)),
+      auditStatement({ ...actorMeta(c), action: "product_restore", entityType: "product", entityId: id, summary: `Restored product "${p.name}" (inactive)` }),
+    ]);
     return c.json({ ok: true });
   })
 
   .get("/orders", async (c) => {
-    const { q, page } = listParams(c);
-    const where = q
-      ? or(like(orders.customerName, contains(q)), like(orders.email, contains(q)), like(orders.phone, contains(q)))
-      : undefined;
-    const [total, rows] = await Promise.all([
-      db.$count(orders, where),
+    const where = ordersWhere(c);
+    const cursor = intParam(c, "cursor");
+    const [rows, total] = await Promise.all([
       db
-        .select()
+        .select({
+          id: orders.id,
+          customerName: orders.customerName,
+          email: orders.email,
+          phone: orders.phone,
+          city: orders.city,
+          status: orders.status,
+          paymentMethod: orders.paymentMethod,
+          paymentStatus: orders.paymentStatus,
+          total: orders.total,
+          createdAt: orders.createdAt,
+          itemCount: sql<number>`(select coalesce(sum(${orderItems.qty}), 0) from ${orderItems} where ${orderItems.orderId} = ${OUTER_ORDER_ID})`,
+        })
         .from(orders)
-        .where(where)
-        .orderBy(desc(orders.createdAt))
-        .limit(ORDERS_PAGE)
-        .offset((page - 1) * ORDERS_PAGE),
+        .where(and(where, cursor != null ? lt(orders.id, cursor) : undefined))
+        .orderBy(desc(orders.id))
+        .limit(PAGE_SIZE + 1),
+      cursor == null ? db.$count(orders, where) : Promise.resolve(null),
     ]);
-    const ids = rows.map((o) => o.id);
-    const counts = ids.length
-      ? await db
-          .select({ orderId: orderItems.orderId, qty: sql<number>`sum(${orderItems.qty})` })
-          .from(orderItems)
-          .where(inArray(orderItems.orderId, ids))
-          .groupBy(orderItems.orderId)
-      : [];
-    const qtyBy = new Map(counts.map((r) => [r.orderId, Number(r.qty)]));
-    return c.json({
-      total,
-      page,
-      pageSize: ORDERS_PAGE,
-      rows: rows.map((o) => ({ ...o, itemCount: qtyBy.get(o.id) ?? 0 })),
-    });
+    return c.json({ ...page(rows), total });
   })
 
   .get("/orders/:id", async (c) => {
     const id = Number(c.req.param("id"));
-    const [order] = await db.select().from(orders).where(eq(orders.id, id)).limit(1);
-    if (!order) return c.json({ error: "Not found" }, 404);
-    const [items, events] = await Promise.all([
+    const [[order], items, events] = await db.batch([
+      db.select().from(orders).where(eq(orders.id, id)).limit(1),
       db.select().from(orderItems).where(eq(orderItems.orderId, id)),
       db.select().from(orderEvents).where(eq(orderEvents.orderId, id)).orderBy(asc(orderEvents.createdAt)),
     ]);
+    if (!order) return c.json({ error: "We couldn't find this order." }, 404);
     return c.json({ order, items, events });
   })
 
@@ -235,62 +394,63 @@ export const admin = new Hono<AppEnv>()
     const id = Number(c.req.param("id"));
     const form = await c.req.formData();
     const status = field(form, "status");
-    if (!ALL_STATUSES.includes(status)) return c.json({ error: "Invalid status." }, 400);
+    if (!ALL_STATUSES.includes(status)) return c.json({ error: "Pick a valid status." }, 400);
     const note = field(form, "note").slice(0, 500) || null;
     const courier = field(form, "courier").slice(0, 120) || null;
     const trackingNumber = field(form, "trackingNumber").slice(0, 120) || null;
 
+    const [o] = await db
+      .select({ status: orders.status, courier: orders.courier, trackingNumber: orders.trackingNumber })
+      .from(orders)
+      .where(eq(orders.id, id))
+      .limit(1);
+    if (!o) return c.json({ error: "We couldn't find this order." }, 404);
+
+    // Status, timeline event and audit record commit together.
     await db.batch([
       db.update(orders).set({ status, courier, trackingNumber }).where(eq(orders.id, id)),
       db.insert(orderEvents).values({ orderId: id, status, note }),
+      auditStatement({
+        ...actorMeta(c),
+        action: "order_status",
+        entityType: "order",
+        entityId: id,
+        summary: `Order #${1000 + id}: ${STATUS_LABEL[o.status] ?? o.status} → ${STATUS_LABEL[status] ?? status}`,
+        before: o,
+        after: { status, courier, trackingNumber, note },
+      }),
     ]);
     return c.json({ ok: true });
   })
 
   .get("/customers", async (c) => {
-    const { q, page } = listParams(c);
-    const where = q
-      ? or(like(users.name, contains(q)), like(users.email, contains(q)), like(users.phone, contains(q)))
-      : undefined;
-    const [total, guestOrders, people] = await Promise.all([
-      db.$count(users, where),
-      db.$count(orders, isNull(orders.userId)),
+    const where = customersWhere(c);
+    const cursor = intParam(c, "cursor");
+    const [rows, total] = await Promise.all([
       db
-        .select({ id: users.id, name: users.name, email: users.email, phone: users.phone, createdAt: users.createdAt })
+        .select({
+          id: users.id,
+          name: users.name,
+          email: users.email,
+          phone: users.phone,
+          createdAt: users.createdAt,
+          orderCount: sql<number>`(select count(*) from ${orders} where ${orders.userId} = ${OUTER_USER_ID})`,
+          spent: sql<number>`(select coalesce(sum(${orders.total}), 0) from ${orders} where ${orders.userId} = ${OUTER_USER_ID} and ${orders.paymentStatus} = 'paid')`,
+        })
         .from(users)
-        .where(where)
-        .orderBy(desc(users.createdAt))
-        .limit(CUSTOMERS_PAGE)
-        .offset((page - 1) * CUSTOMERS_PAGE),
+        .where(and(where, cursor != null ? lt(users.id, cursor) : undefined))
+        .orderBy(desc(users.id))
+        .limit(PAGE_SIZE + 1),
+      cursor == null ? db.$count(users, where) : Promise.resolve(null),
     ]);
-    // Order stats only for the customers shown on this page.
-    const ids = people.map((u) => u.id);
-    const stats = ids.length
-      ? await db
-          .select({
-            userId: orders.userId,
-            count: sql<number>`count(*)`,
-            spent: sql<number>`coalesce(sum(case when ${orders.paymentStatus} = 'paid' then ${orders.total} else 0 end), 0)`,
-          })
-          .from(orders)
-          .where(inArray(orders.userId, ids))
-          .groupBy(orders.userId)
-      : [];
-    const statBy = new Map(stats.map((s) => [s.userId, { count: Number(s.count), spent: Number(s.spent) }]));
-    return c.json({
-      total,
-      page,
-      pageSize: CUSTOMERS_PAGE,
-      guestOrders,
-      rows: people.map((u) => ({ ...u, ...(statBy.get(u.id) ?? { count: 0, spent: 0 }) })),
-    });
+    return c.json({ ...page(rows), total });
   })
 
   // Multipart image upload → R2. Returns the public URL to store on the product.
   .post("/upload", async (c) => {
     const form = await c.req.formData();
     const file = form.get("file");
-    if (!(file instanceof File)) return c.json({ error: "No file uploaded." }, 400);
+    if (!(file instanceof File)) return c.json({ error: "Choose an image to upload." }, 400);
     const ext = IMAGE_TYPES[file.type];
     if (!ext) return c.json({ error: "Only JPEG, PNG, WebP, AVIF or GIF images are allowed." }, 400);
     if (file.size > MAX_UPLOAD_BYTES) return c.json({ error: "Image must be 5 MB or smaller." }, 400);

@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "./db";
 import {
   products,
@@ -7,6 +7,9 @@ import {
   type ProductVariantRow,
 } from "./db/schema";
 import type { CategoryId, Product, ProductVariant } from "./types";
+
+// Visible on the storefront: active and not soft-deleted.
+const LIVE = and(eq(products.active, true), isNull(products.deletedAt));
 
 function mapProduct(row: ProductRow, variants: ProductVariantRow[]): Product {
   const v: ProductVariant[] = [...variants]
@@ -43,7 +46,10 @@ function mapProduct(row: ProductRow, variants: ProductVariantRow[]): Product {
 
 async function withVariants(rows: ProductRow[]): Promise<Product[]> {
   if (!rows.length) return [];
-  const allVariants = await db.select().from(productVariants);
+  const allVariants = await db
+    .select()
+    .from(productVariants)
+    .where(inArray(productVariants.productId, rows.map((r) => r.id)));
   return rows.map((r) =>
     mapProduct(
       r,
@@ -56,7 +62,7 @@ export async function getAllProducts(): Promise<Product[]> {
   const rows = await db
     .select()
     .from(products)
-    .where(eq(products.active, true))
+    .where(LIVE)
     .orderBy(asc(products.id));
   return withVariants(rows);
 }
@@ -65,7 +71,7 @@ export async function getProduct(slug: string): Promise<Product | undefined> {
   const [row] = await db
     .select()
     .from(products)
-    .where(and(eq(products.slug, slug), eq(products.active, true)))
+    .where(and(eq(products.slug, slug), LIVE))
     .limit(1);
   if (!row) return undefined;
   const v = await db
@@ -79,7 +85,7 @@ export async function getByCategory(category: CategoryId): Promise<Product[]> {
   const rows = await db
     .select()
     .from(products)
-    .where(and(eq(products.active, true), eq(products.category, category)))
+    .where(and(LIVE, eq(products.category, category)))
     .orderBy(asc(products.id));
   return withVariants(rows);
 }
@@ -88,7 +94,7 @@ export async function getFeatured(): Promise<Product[]> {
   const rows = await db
     .select()
     .from(products)
-    .where(and(eq(products.active, true), eq(products.featured, true)))
+    .where(and(LIVE, eq(products.featured, true)))
     .orderBy(asc(products.id));
   return withVariants(rows);
 }

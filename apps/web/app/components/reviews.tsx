@@ -1,5 +1,5 @@
 import Stars from "./stars";
-import { CheckIcon } from "./icons";
+import { CheckIcon } from "@lux/ui/icons";
 import type { Review } from "@lux/core/reviews";
 
 export default function Reviews({

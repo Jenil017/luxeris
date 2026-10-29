@@ -2,7 +2,7 @@ import type { Route } from "./+types/cart";
 import { Link } from "react-router";
 import { useCart } from "~/components/cart-context";
 import { formatINR } from "@lux/core/format";
-import { BagIcon, MinusIcon, PlusIcon, XIcon } from "~/components/icons";
+import { BagIcon, MinusIcon, PlusIcon, XIcon } from "@lux/ui/icons";
 import { shippingFor } from "@lux/core/shipping";
 import { pageMeta } from "~/lib/meta";
 

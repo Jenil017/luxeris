@@ -1,9 +1,9 @@
 import type { Route } from "./+types/account";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { api, ApiError } from "~/lib/api";
-import { clearToken } from "~/lib/session";
-import RequireRole from "~/components/require-role";
+import { api, humanizeError } from "@lux/ui/api";
+import { signOut } from "@lux/ui/api";
+import RequireRole from "@lux/ui/require-role";
 import { formatINR } from "@lux/core/format";
 import { orderNumber, STATUS_LABEL } from "@lux/core/orders";
 import { pageMeta } from "~/lib/meta";
@@ -49,7 +49,7 @@ interface Order {
 }
 
 interface DeviceSession {
-  jti: string;
+  id: string;
   userAgent: string | null;
   ip: string | null;
   createdAt: string;
@@ -125,7 +125,7 @@ function AccountContent() {
       await refetch();
     } catch (err) {
       setMutationError(
-        err instanceof ApiError ? err.message : "Something went wrong. Please try again.",
+        humanizeError(err, "Something went wrong. Please try again."),
       );
     } finally {
       setMutating(null);
@@ -133,12 +133,7 @@ function AccountContent() {
   }
 
   async function handleLogout() {
-    try {
-      await api("/auth/logout", { method: "POST" });
-    } catch {
-      // best-effort; always clear client token
-    }
-    clearToken();
+    await signOut();
     navigate("/");
   }
 
@@ -359,7 +354,7 @@ function AccountContent() {
           <ul className="mt-4 divide-y divide-line border-y border-line">
             {sessions.map((s) => (
               <li
-                key={s.jti}
+                key={s.id}
                 className="flex flex-wrap items-center justify-between gap-3 py-4"
               >
                 <div>
@@ -385,8 +380,8 @@ function AccountContent() {
                     type="button"
                     disabled={mutating !== null}
                     onClick={() =>
-                      mutate(`session-${s.jti}`, () =>
-                        api(`/account/sessions/${s.jti}`, { method: "DELETE" }),
+                      mutate(`session-${s.id}`, () =>
+                        api(`/account/sessions/${s.id}`, { method: "DELETE" }),
                       )
                     }
                     className="text-sm text-berry hover:underline disabled:opacity-60"

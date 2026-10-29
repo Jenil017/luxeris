@@ -1,8 +1,8 @@
 import type { Route } from "./+types/checkout";
 import { useEffect, useState } from "react";
-import RequireRole from "~/components/require-role";
+import RequireRole from "@lux/ui/require-role";
 import CheckoutClient, { type CheckoutInitial } from "~/components/checkout-client";
-import { api } from "~/lib/api";
+import { api } from "@lux/ui/api";
 import { pageMeta } from "~/lib/meta";
 
 export const meta: Route.MetaFunction = () =>

@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { api, ApiError } from "~/lib/api";
-import { setToken } from "~/lib/session";
+import { api, humanizeError } from "@lux/ui/api";
+import { setTokens, type TokenPair } from "@lux/ui/session";
+import PasswordInput from "@lux/ui/password-input";
 import { safeNext } from "~/lib/safe-next";
 
 const inputClass =
@@ -27,15 +28,15 @@ export default function CustomerAuthForm({
     const fd = new FormData(e.currentTarget);
     const remember = fd.get("remember") === "on";
     try {
-      const data = await api<{ token: string; next: string }>("/auth/login", {
+      const data = await api<TokenPair & { next: string }>("/auth/login", {
         method: "POST",
         body: fd,
       });
-      setToken(data.token, remember);
+      setTokens(data, remember);
       navigate(safeNext(data.next) || "/account");
     } catch (err) {
       setError(
-        err instanceof ApiError ? err.message : "Something went wrong. Please try again.",
+        humanizeError(err, "Something went wrong. Please try again."),
       );
     } finally {
       setPending(false);
@@ -77,10 +78,10 @@ export default function CustomerAuthForm({
               Forgot password?
             </Link>
           </div>
-          <input
+          <PasswordInput
             name="password"
-            type="password"
             autoComplete="current-password"
+            placeholder="Your password"
             className={inputClass}
             required
           />
