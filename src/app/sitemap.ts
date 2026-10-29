@@ -49,6 +49,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       lastModified: now,
       changeFrequency: "weekly",
       priority: 0.8,
+      // Surface product imagery to Google Images for extra discovery.
+      images: (product.gallery?.length ? product.gallery : [product.image]).map(
+        (src) => `${base}${src}`,
+      ),
     }),
   );
 

@@ -5,7 +5,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Luxeris — Skincare, Haircare & Home Care",
     short_name: "Luxeris",
     description:
-      "Clean, effective skincare, haircare & home care, shipped across India.",
+      "A handpicked edit of skincare, haircare and home care, shipped across India with Cash on Delivery.",
     id: "/",
     start_url: "/",
     scope: "/",

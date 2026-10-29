@@ -34,15 +34,31 @@ export async function generateMetadata({
   const { slug } = await params;
   const product = await getProduct(slug);
   if (!product) return { title: "Product not found" };
+  const url = `/products/${product.slug}`;
+  const images = product.gallery?.length ? product.gallery : [product.image];
+  const inStock = (product.stock ?? 1) > 0;
   return {
     title: product.name,
     description: product.shortDescription,
-    alternates: { canonical: `/products/${product.slug}` },
+    alternates: { canonical: url },
     openGraph: {
       title: `${product.name} · ${SITE.name}`,
       description: product.shortDescription,
-      images: [product.image],
+      url,
+      siteName: SITE.name,
       type: "website",
+      images: images.map((src) => ({ url: src, alt: product.name })),
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: `${product.name} · ${SITE.name}`,
+      description: product.shortDescription,
+      images: [images[0]],
+    },
+    other: {
+      "product:price:amount": String(product.price),
+      "product:price:currency": "INR",
+      "product:availability": inStock ? "in stock" : "out of stock",
     },
   };
 }

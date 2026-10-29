@@ -3,6 +3,7 @@
 // entity and cite its products. Keep these in sync with the catalog.
 import { SITE } from "./site";
 import { CATEGORIES } from "./products";
+import { shippingFor } from "./shipping";
 import type { Product } from "./types";
 import type { Faq } from "./faqs";
 
@@ -91,6 +92,42 @@ export function productLd(product: Product) {
           : "https://schema.org/InStock",
       itemCondition: "https://schema.org/NewCondition",
       seller: { "@id": ORG_ID },
+      // Genuine shipping + return terms — Google uses these for free-listing /
+      // shopping rich results and to avoid "missing field" warnings.
+      shippingDetails: {
+        "@type": "OfferShippingDetails",
+        shippingRate: {
+          "@type": "MonetaryAmount",
+          value: shippingFor(product.price),
+          currency: "INR",
+        },
+        shippingDestination: {
+          "@type": "DefinedRegion",
+          addressCountry: "IN",
+        },
+        deliveryTime: {
+          "@type": "ShippingDeliveryTime",
+          handlingTime: {
+            "@type": "QuantitativeValue",
+            minValue: 1,
+            maxValue: 2,
+            unitCode: "DAY",
+          },
+          transitTime: {
+            "@type": "QuantitativeValue",
+            minValue: 3,
+            maxValue: 7,
+            unitCode: "DAY",
+          },
+        },
+      },
+      hasMerchantReturnPolicy: {
+        "@type": "MerchantReturnPolicy",
+        applicableCountry: "IN",
+        returnPolicyCategory:
+          "https://schema.org/MerchantReturnFiniteReturnWindow",
+        merchantReturnDays: 7,
+      },
     },
   };
 
