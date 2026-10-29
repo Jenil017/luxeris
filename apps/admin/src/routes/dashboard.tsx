@@ -23,11 +23,11 @@ const TILES: {
 }[] = [
   { key: "toPack", label: "To pack", hint: "Confirmed, not packed yet", href: () => "/orders?status=confirmed", alert: true },
   { key: "inTransit", label: "In transit", hint: "Shipped or out for delivery", href: () => "/orders?status=shipped,out_for_delivery" },
-  { key: "codPending", label: "COD to collect", hint: "Cash on delivery, not yet paid", href: () => "/orders?method=cod&payment=pending" },
+  { key: "codPending", label: "COD to collect", hint: "COD orders awaiting cash, excluding cancelled", href: () => "/orders?method=cod&payment=pending&status=confirmed,packed,shipped,out_for_delivery,delivered" },
   { key: "lowStock", label: "Low stock", hint: "Live products with 1–9 left", href: () => "/products?stock=low", alert: true },
   { key: "outOfStock", label: "Out of stock", hint: "Live products customers can't buy", href: () => "/products?stock=out", alert: true },
   { key: "newCustomers30d", label: "New customers", hint: "Accounts created in the last 30 days", href: (s) => `/customers?from=${s}` },
-  { key: "revenue30d", label: "Revenue, last 30 days", hint: "Paid online orders (COD is not marked paid)", href: (s) => `/orders?payment=paid&from=${s}`, money: true, wide: true },
+  { key: "revenue30d", label: "Revenue, last 30 days", hint: "Online payments plus COD cash marked received", href: (s) => `/orders?payment=paid&from=${s}`, money: true, wide: true },
 ];
 
 const today = new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });

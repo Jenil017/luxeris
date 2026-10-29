@@ -423,6 +423,41 @@ export const admin = new Hono<AppEnv>()
     return c.json({ ok: true });
   })
 
+  // Record cash collected for a COD order (or undo a mistaken mark). Online
+  // payments are only ever marked paid by the verified Cashfree flow, never by hand.
+  .post("/orders/:id/payment", async (c) => {
+    const id = Number(c.req.param("id"));
+    const form = await c.req.formData();
+    const paymentStatus = field(form, "paymentStatus");
+    if (paymentStatus !== "paid" && paymentStatus !== "pending") return c.json({ error: "Pick a valid payment status." }, 400);
+
+    const [o] = await db
+      .select({ status: orders.status, paymentMethod: orders.paymentMethod, paymentStatus: orders.paymentStatus })
+      .from(orders)
+      .where(eq(orders.id, id))
+      .limit(1);
+    if (!o) return c.json({ error: "We couldn't find this order." }, 404);
+    if (o.paymentMethod !== "cod")
+      return c.json({ error: "Only Cash on Delivery orders can be marked paid by hand. Online payments update automatically." }, 400);
+    if (o.status === "cancelled" && paymentStatus === "paid")
+      return c.json({ error: "This order is cancelled, so it can't be marked paid." }, 400);
+    if (o.paymentStatus === paymentStatus) return c.json({ ok: true });
+
+    await db.batch([
+      db.update(orders).set({ paymentStatus }).where(eq(orders.id, id)),
+      auditStatement({
+        ...actorMeta(c),
+        action: "order_payment",
+        entityType: "order",
+        entityId: id,
+        summary: `Order #${1000 + id}: COD ${paymentStatus === "paid" ? "cash received" : "marked unpaid"}`,
+        before: { paymentStatus: o.paymentStatus },
+        after: { paymentStatus },
+      }),
+    ]);
+    return c.json({ ok: true });
+  })
+
   .get("/customers", async (c) => {
     const where = customersWhere(c);
     const cursor = intParam(c, "cursor");

@@ -110,6 +110,75 @@ function StatusForm({ detail }: { detail: Detail }) {
   );
 }
 
+/** COD only: record the cash once it's collected (or undo a mistaken mark). */
+function PaymentPanel({ detail }: { detail: Detail }) {
+  const o = detail.order;
+  const queryClient = useQueryClient();
+  const [confirming, setConfirming] = useState(false);
+  const isCod = o.paymentMethod === "cod";
+  const next = o.paymentStatus === "paid" ? "pending" : "paid";
+  const blocked = next === "paid" && o.status === "cancelled";
+
+  const update = useMutation({
+    mutationFn: () => {
+      const body = new FormData();
+      body.set("paymentStatus", next);
+      return api(`/admin/orders/${o.id}/payment`, { method: "POST", body });
+    },
+    onSuccess: async () => {
+      toast(next === "paid" ? `Cash received for order #${orderNumber(o.id)}.` : `Order #${orderNumber(o.id)} marked unpaid.`);
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: qk.order(String(o.id)) }),
+        queryClient.invalidateQueries({ queryKey: qk.lists("orders") }),
+        queryClient.invalidateQueries({ queryKey: qk.stats }),
+      ]);
+    },
+    onSettled: () => setConfirming(false),
+  });
+
+  return (
+    <Panel title="Payment">
+      <DetailRows
+        className="p-4 sm:grid-cols-2 sm:p-5"
+        rows={[
+          { label: "Method", value: METHOD_LABEL[o.paymentMethod] ?? o.paymentMethod },
+          { label: "Status", value: <PaymentBadge status={o.paymentStatus} /> },
+        ]}
+      />
+      {isCod && (
+        <div className="border-t border-line p-4 sm:p-5">
+          {blocked ? (
+            <p className="text-sm text-muted">Cancelled orders can't be marked paid.</p>
+          ) : (
+            <Button
+              variant={next === "paid" ? "primary" : "secondary"}
+              className="w-full"
+              loading={update.isPending}
+              onClick={() => setConfirming(true)}
+            >
+              {next === "paid" ? "Mark cash received" : "Mark as unpaid"}
+            </Button>
+          )}
+        </div>
+      )}
+      <ConfirmDialog
+        open={confirming}
+        title={next === "paid" ? `Cash received for order #${orderNumber(o.id)}?` : `Mark order #${orderNumber(o.id)} unpaid?`}
+        description={
+          next === "paid"
+            ? `Confirm you've collected ${formatINR(o.total)} for this order. It will count toward revenue and leave the "COD to collect" list.`
+            : "Use this only to correct a mistake. The order goes back to the \"COD to collect\" list."
+        }
+        confirmLabel={next === "paid" ? "Mark cash received" : "Mark as unpaid"}
+        tone={next === "paid" ? "primary" : "danger"}
+        busy={update.isPending}
+        onCancel={() => setConfirming(false)}
+        onConfirm={() => update.mutate()}
+      />
+    </Panel>
+  );
+}
+
 export default function OrderDetail() {
   const { id = "" } = useParams();
   const { data, error, isPending, refetch } = useQuery({ queryKey: qk.order(id), queryFn: () => api<Detail>(`/admin/orders/${id}`) });
@@ -182,15 +251,7 @@ export default function OrderDetail() {
 
         <div className="space-y-4 lg:sticky lg:top-6 lg:row-span-3">
           <StatusForm detail={data} />
-          <Panel title="Payment">
-            <DetailRows
-              className="p-4 sm:grid-cols-2 sm:p-5"
-              rows={[
-                { label: "Method", value: METHOD_LABEL[o.paymentMethod] ?? o.paymentMethod },
-                { label: "Status", value: <PaymentBadge status={o.paymentStatus} /> },
-              ]}
-            />
-          </Panel>
+          <PaymentPanel detail={data} />
         </div>
 
         <Panel title="Customer & delivery">
