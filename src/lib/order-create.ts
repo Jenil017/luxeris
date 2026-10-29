@@ -1,0 +1,169 @@
+// Shared, idempotent finalizer for paid Cashfree orders. Called from BOTH the
+// browser-return path (/api/orders) AND the payment webhook (/api/webhooks/
+// cashfree), so an order is recorded exactly once even if the customer closes
+// the tab after paying. The first caller creates the order; the second is a
+// no-op that returns the same order number.
+import { after } from "next/server";
+import { eq } from "drizzle-orm";
+import { db } from "@/lib/db";
+import { orders, orderItems, orderEvents, paymentIntents } from "@/lib/db/schema";
+import { getCashfreeOrder, getCashfreePaymentId } from "@/lib/cashfree";
+import { orderNumber } from "@/lib/orders";
+import { sendOrderConfirmation } from "@/lib/email";
+import type { PricedLine } from "@/lib/pricing";
+
+/** The server-built checkout snapshot stashed when payment is started. */
+export interface StoredCheckout {
+  customer: {
+    fullName: string;
+    email: string;
+    phone: string;
+    address: string;
+    city: string;
+    state: string;
+    pincode: string;
+  };
+  priced: {
+    lines: PricedLine[];
+    subtotal: number;
+    discount: number;
+    shipping: number;
+    total: number;
+    appliedCoupon: string | null;
+  };
+}
+
+export type FinalizeResult =
+  | { ok: true; number: number; created: boolean }
+  | { ok: false; error: string; status: number };
+
+export async function finalizeCashfreeOrder(
+  cfOrderId: string,
+): Promise<FinalizeResult> {
+  // Already created? Idempotent — handles the webhook and the browser return
+  // racing each other.
+  const [existing] = await db
+    .select({ id: orders.id })
+    .from(orders)
+    .where(eq(orders.gatewayOrderId, cfOrderId))
+    .limit(1);
+  if (existing)
+    return { ok: true, number: orderNumber(existing.id), created: false };
+
+  // Look up the checkout we stashed when the payment was started.
+  const [intent] = await db
+    .select()
+    .from(paymentIntents)
+    .where(eq(paymentIntents.cfOrderId, cfOrderId))
+    .limit(1);
+  if (!intent)
+    return { ok: false, error: "Unknown payment reference", status: 404 };
+
+  // Authoritatively confirm the payment with Cashfree — never trust the caller.
+  let cf;
+  try {
+    cf = await getCashfreeOrder(cfOrderId);
+  } catch (err) {
+    console.error("Cashfree verification error:", err);
+    return { ok: false, error: "Could not verify payment", status: 502 };
+  }
+  if (cf.order_status !== "PAID")
+    return { ok: false, error: "Payment not completed", status: 402 };
+
+  // Cross-check the amount actually paid against what we charged.
+  if (Math.round(cf.order_amount) !== intent.amount) {
+    console.error(
+      `Cashfree amount mismatch for ${cfOrderId}: paid ${cf.order_amount}, expected ${intent.amount}`,
+    );
+    return { ok: false, error: "Payment amount mismatch", status: 400 };
+  }
+
+  const { customer, priced } = intent.payload as StoredCheckout;
+  const gatewayPaymentId = await getCashfreePaymentId(cfOrderId);
+
+  let createdId: number;
+  try {
+    const [order] = await db
+      .insert(orders)
+      .values({
+        userId: intent.userId,
+        status: "confirmed",
+        paymentMethod: "cashfree",
+        paymentStatus: "paid",
+        customerName: customer.fullName,
+        email: customer.email,
+        phone: customer.phone,
+        address: customer.address,
+        city: customer.city,
+        state: customer.state,
+        pincode: customer.pincode,
+        subtotal: priced.subtotal,
+        discount: priced.discount,
+        shipping: priced.shipping,
+        total: priced.total,
+        couponCode: priced.appliedCoupon,
+        gatewayOrderId: cfOrderId,
+        gatewayPaymentId,
+      })
+      .returning({ id: orders.id });
+    createdId = order.id;
+
+    await db.insert(orderItems).values(
+      priced.lines.map((l) => ({
+        orderId: createdId,
+        slug: l.slug,
+        name: l.name,
+        variantLabel: l.variantLabel,
+        price: l.price,
+        qty: l.qty,
+      })),
+    );
+    await db.insert(orderEvents).values({
+      orderId: createdId,
+      status: "confirmed",
+      note: "Order placed",
+    });
+  } catch (err) {
+    // UNIQUE(gateway_order_id) race: the other path created it first. Re-read and
+    // return that order rather than erroring.
+    const [again] = await db
+      .select({ id: orders.id })
+      .from(orders)
+      .where(eq(orders.gatewayOrderId, cfOrderId))
+      .limit(1);
+    if (again)
+      return { ok: true, number: orderNumber(again.id), created: false };
+    console.error("Order persistence failed:", err);
+    return { ok: false, error: "Could not save your order", status: 500 };
+  }
+
+  // Mark the stash consumed (best-effort).
+  try {
+    await db
+      .update(paymentIntents)
+      .set({ status: "consumed" })
+      .where(eq(paymentIntents.cfOrderId, cfOrderId));
+  } catch {
+    /* non-fatal */
+  }
+
+  const number = orderNumber(createdId);
+  // Send the confirmation email after the response (only on fresh creation, so
+  // it's never sent twice when the webhook and the return both fire).
+  after(() =>
+    sendOrderConfirmation({
+      orderNo: String(number),
+      email: customer.email,
+      customerName: customer.fullName,
+      paymentMethod: "cashfree",
+      subtotal: priced.subtotal,
+      discount: priced.discount,
+      shipping: priced.shipping,
+      total: priced.total,
+      couponCode: priced.appliedCoupon,
+      lines: priced.lines,
+    }),
+  );
+
+  return { ok: true, number, created: true };
+}

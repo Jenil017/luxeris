@@ -200,6 +200,23 @@ export const revokedSessions = pgTable("revoked_sessions", {
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
 });
 
+// Stash of a started-but-not-yet-confirmed Cashfree checkout, keyed by the
+// Cashfree order id. Lets the payment webhook (and the browser return) build the
+// real order from server-trusted data even if the customer's tab closes right
+// after paying. Rows are marked "consumed" on success. Run `npm run db:push`.
+export const paymentIntents = pgTable("payment_intents", {
+  cfOrderId: text("cf_order_id").primaryKey(),
+  userId: integer("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  amount: integer("amount").notNull(), // INR total we charged, for cross-check
+  payload: jsonb("payload").notNull(), // { customer, priced } — server-built
+  status: varchar("status", { length: 16 }).notNull().default("pending"),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
 export type User = typeof users.$inferSelect;
 export type SessionRow = typeof sessions.$inferSelect;
 export type Address = typeof addresses.$inferSelect;
@@ -209,3 +226,4 @@ export type Order = typeof orders.$inferSelect;
 export type NewOrder = typeof orders.$inferInsert;
 export type OrderItem = typeof orderItems.$inferSelect;
 export type OrderEvent = typeof orderEvents.$inferSelect;
+export type PaymentIntent = typeof paymentIntents.$inferSelect;

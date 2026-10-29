@@ -1,15 +1,11 @@
 import { NextResponse, after } from "next/server";
-import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { orders, orderItems, orderEvents } from "@/lib/db/schema";
 import { priceOrder } from "@/lib/pricing";
 import { orderNumber } from "@/lib/orders";
-import {
-  cashfreeConfigured,
-  getCashfreeOrder,
-  getCashfreePaymentId,
-} from "@/lib/cashfree";
+import { cashfreeConfigured } from "@/lib/cashfree";
+import { finalizeCashfreeOrder } from "@/lib/order-create";
 import { sendOrderConfirmation } from "@/lib/email";
 import { getCurrentUserId } from "@/lib/session";
 import { isSameOrigin } from "@/lib/origin";
@@ -88,55 +84,35 @@ export async function POST(request: Request) {
     );
   }
 
-  // Authoritative pricing from the catalog.
+  // Online payment with a configured gateway: build the order from the paid,
+  // server-stashed checkout. This is the SAME idempotent path the payment
+  // webhook uses, so the order is created exactly once.
+  if (paymentMethod === "cashfree" && cashfreeConfigured()) {
+    if (!cashfree?.orderId) {
+      return NextResponse.json(
+        { error: "Missing payment reference" },
+        { status: 400 },
+      );
+    }
+    const result = await finalizeCashfreeOrder(cashfree.orderId);
+    if (!result.ok) {
+      return NextResponse.json({ error: result.error }, { status: result.status });
+    }
+    return NextResponse.json({ number: result.number });
+  }
+
+  // From here: Cash on Delivery, or non-production "demo" online checkout (no
+  // gateway keys). Price authoritatively from the catalog.
   const priced = await priceOrder(items, couponCode);
   if ("error" in priced) {
     return NextResponse.json({ error: priced.error }, { status: 400 });
   }
 
-  // Payment handling. Fulfillment status always starts at "confirmed";
-  // paymentStatus tracks paid vs pending (COD) separately.
   let paymentStatus = "pending";
-  const status = "confirmed";
-  let gatewayOrderId: string | null = null;
-  let gatewayPaymentId: string | null = null;
-
   if (paymentMethod === "cashfree") {
-    if (cashfreeConfigured()) {
-      if (!cashfree?.orderId) {
-        return NextResponse.json(
-          { error: "Missing payment reference" },
-          { status: 400 },
-        );
-      }
-      try {
-        const cf = await getCashfreeOrder(cashfree.orderId);
-        if (cf.order_status !== "PAID") {
-          return NextResponse.json(
-            { error: "Payment not completed" },
-            { status: 400 },
-          );
-        }
-        // Guard against amount tampering.
-        if (Math.round(cf.order_amount) !== priced.total) {
-          return NextResponse.json(
-            { error: "Payment amount mismatch" },
-            { status: 400 },
-          );
-        }
-      } catch (err) {
-        console.error("Cashfree verification error:", err);
-        return NextResponse.json(
-          { error: "Could not verify payment" },
-          { status: 502 },
-        );
-      }
-      gatewayOrderId = cashfree.orderId;
-      gatewayPaymentId = await getCashfreePaymentId(cashfree.orderId);
-    } else if (process.env.NODE_ENV === "production") {
-      // Fail CLOSED: without gateway keys we cannot verify payment, so we must
-      // never mark an online order "paid" for free. (Demo "auto-paid" mode is
-      // only acceptable in non-production.)
+    // Gateway not configured. Fail CLOSED in production — we cannot verify a
+    // payment, so we must never mark an online order "paid" for free.
+    if (process.env.NODE_ENV === "production") {
       console.error(
         "Cashfree online payment requested but gateway is not configured in production.",
       );
@@ -148,25 +124,8 @@ export async function POST(request: Request) {
         { status: 503 },
       );
     }
-    // Verified, or non-production demo mode: mark paid.
+    // Non-production demo: treat as paid so the full flow can be tested.
     paymentStatus = "paid";
-
-    // Idempotency: one gateway payment must map to at most one order. If this
-    // payment reference was already recorded, return that order instead of
-    // minting a duplicate (e.g. a double-submit or a replayed request).
-    if (gatewayOrderId) {
-      const [existing] = await db
-        .select({ id: orders.id })
-        .from(orders)
-        .where(eq(orders.gatewayOrderId, gatewayOrderId))
-        .limit(1);
-      if (existing) {
-        return NextResponse.json({
-          number: orderNumber(existing.id),
-          total: priced.total,
-        });
-      }
-    }
   }
 
   try {
@@ -174,7 +133,7 @@ export async function POST(request: Request) {
       .insert(orders)
       .values({
         userId,
-        status,
+        status: "confirmed",
         paymentMethod,
         paymentStatus,
         customerName: customer.fullName,
@@ -189,8 +148,6 @@ export async function POST(request: Request) {
         shipping: priced.shipping,
         total: priced.total,
         couponCode: priced.appliedCoupon,
-        gatewayOrderId,
-        gatewayPaymentId,
       })
       .returning({ id: orders.id });
 

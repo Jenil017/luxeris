@@ -1,5 +1,6 @@
 // Cashfree Payment Gateway (server-side). Uses the 2023-08-01 API.
 // Docs: https://www.cashfree.com/docs/api-reference/payments
+import { createHmac, timingSafeEqual } from "node:crypto";
 
 const API_VERSION = "2023-08-01";
 
@@ -92,5 +93,30 @@ export async function getCashfreePaymentId(
     return success?.cf_payment_id != null ? String(success.cf_payment_id) : null;
   } catch {
     return null;
+  }
+}
+
+/**
+ * Verify a Cashfree webhook signature. Cashfree signs the raw request body with
+ * your SECRET KEY: signature = base64(HMAC-SHA256(timestamp + rawBody, secret)),
+ * sent in the `x-webhook-signature` header alongside `x-webhook-timestamp`.
+ * Compare in constant time so we never trust a forged "payment succeeded" call.
+ */
+export function verifyCashfreeWebhook(
+  rawBody: string,
+  timestamp: string,
+  signature: string,
+): boolean {
+  const secret = process.env.CASHFREE_SECRET_KEY;
+  if (!secret || !timestamp || !signature) return false;
+  const expected = createHmac("sha256", secret)
+    .update(timestamp + rawBody)
+    .digest("base64");
+  try {
+    const a = Buffer.from(expected);
+    const b = Buffer.from(signature);
+    return a.length === b.length && timingSafeEqual(a, b);
+  } catch {
+    return false;
   }
 }

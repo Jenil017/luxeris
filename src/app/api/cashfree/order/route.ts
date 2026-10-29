@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
+import { db } from "@/lib/db";
+import { paymentIntents } from "@/lib/db/schema";
 import { priceOrder } from "@/lib/pricing";
 import {
   cashfreeConfigured,
@@ -17,6 +19,10 @@ const bodySchema = z.object({
     fullName: z.string().min(1).max(120),
     email: z.string().email().max(160),
     phone: z.string().regex(/^[6-9]\d{9}$/),
+    address: z.string().min(1).max(300),
+    city: z.string().min(1).max(80),
+    state: z.string().min(1).max(80),
+    pincode: z.string().regex(/^\d{6}$/),
   }),
   items: z
     .array(
@@ -63,7 +69,8 @@ export async function POST(request: Request) {
   const { customer, items, couponCode } = parsed.data;
 
   // Must be a signed-in customer to start a payment.
-  if ((await getCurrentUserId()) === null) {
+  const userId = await getCurrentUserId();
+  if (userId === null) {
     return NextResponse.json(
       { error: "Please sign in to continue to payment." },
       { status: 401 },
@@ -76,12 +83,41 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: priced.error }, { status: 400 });
   }
 
-  // Demo mode: no Cashfree credentials yet — client simulates a paid order.
+  // Demo mode: no Cashfree credentials yet — client simulates a paid order
+  // (handled inline by /api/orders in non-production). No stash needed.
   if (!cashfreeConfigured()) {
     return NextResponse.json({ demo: true, amount: priced.total });
   }
 
   const cfOrderId = "ORD" + randomUUID().replace(/-/g, "").slice(0, 16);
+
+  // Stash the server-built checkout BEFORE taking payment, so the webhook (or
+  // the browser return) can create the order from trusted data even if the
+  // customer's tab closes. If the stash fails, we must not take a payment.
+  try {
+    await db.insert(paymentIntents).values({
+      cfOrderId,
+      userId,
+      amount: priced.total,
+      payload: {
+        customer,
+        priced: {
+          lines: priced.lines,
+          subtotal: priced.subtotal,
+          discount: priced.discount,
+          shipping: priced.shipping,
+          total: priced.total,
+          appliedCoupon: priced.appliedCoupon,
+        },
+      },
+    });
+  } catch (err) {
+    console.error("Could not stash checkout (run `npm run db:push`?):", err);
+    return NextResponse.json(
+      { error: "Could not start payment. Please try again." },
+      { status: 500 },
+    );
+  }
 
   try {
     const order = await createCashfreeOrder({
