@@ -26,8 +26,8 @@ const isActive = (pathname: string, item: (typeof NAV)[number]) =>
 
 function Wordmark({ onClick }: { onClick?: () => void }) {
   return (
-    <Link to="/" onClick={onClick} className="flex items-baseline gap-2 rounded-md px-1">
-      <span className="font-display text-xl text-ink">Luxeris</span>
+    <Link to="/" onClick={onClick} aria-label="Luxeris Admin home" className="flex items-center gap-2 rounded-md px-1">
+      <img src="/logo.svg" alt="" width={96} height={22} className="h-[22px] w-auto" />
       <span className="text-xs font-medium text-muted">Admin</span>
     </Link>
   );
@@ -119,12 +119,12 @@ export default function Shell() {
   useDocumentTitle();
 
   return (
-    <div className="min-h-dvh lg:grid lg:grid-cols-[15.5rem_minmax(0,1fr)]">
+    <div className="min-h-dvh lg:grid lg:grid-cols-[15.5rem_minmax(0,1fr)] print:block">
       <a href="#main" className="skip-link">
         Skip to content
       </a>
 
-      <aside className="sticky top-0 hidden h-dvh flex-col border-r border-line bg-white lg:flex">
+      <aside className="sticky top-0 hidden h-dvh print:hidden! flex-col border-r border-line bg-white lg:flex">
         <div className="flex h-16 items-center px-5">
           <Wordmark />
         </div>
@@ -132,7 +132,7 @@ export default function Shell() {
       </aside>
 
       <div className="min-w-0">
-        <header className="sticky top-0 z-1100 flex h-14 items-center gap-1 border-b border-line bg-cream/95 px-2 pt-[env(safe-area-inset-top)] backdrop-blur lg:hidden">
+        <header className="sticky top-0 z-1100 flex h-14 items-center gap-1 border-b border-line bg-cream/95 px-2 pt-[env(safe-area-inset-top)] backdrop-blur lg:hidden print:hidden">
           <button
             type="button"
             onClick={() => setDrawerOpen(true)}
@@ -145,7 +145,7 @@ export default function Shell() {
           <Wordmark />
         </header>
 
-        <main id="main" className="mx-auto w-full max-w-[1600px] px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
+        <main id="main" className="mx-auto w-full max-w-[1600px] px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-8 print:max-w-none print:p-0">
           <Outlet />
         </main>
       </div>

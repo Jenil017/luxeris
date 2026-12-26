@@ -33,7 +33,7 @@ export default function Login() {
   return (
     <main className="flex min-h-dvh items-center justify-center px-4 py-10">
       <div className="w-full max-w-sm">
-        <p className="font-display text-2xl text-ink">Luxeris</p>
+        <img src="/logo.svg" alt="Luxeris" width={130} height={30} className="h-[30px] w-auto" />
         <h1 className="mt-6 font-sans text-xl font-semibold tracking-tight">Sign in to the admin</h1>
         <p className="mt-1 text-sm text-muted">Orders, products and customers for the store.</p>
 

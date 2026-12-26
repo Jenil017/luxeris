@@ -12,15 +12,21 @@ const ORDER_STYLE: Record<string, string> = {
   out_for_delivery: "bg-violet-50 text-violet-800 ring-violet-200",
   delivered: "bg-primary/10 text-primary-dark ring-primary/25",
   cancelled: "bg-berry/10 text-berry ring-berry/25",
+  rto: "bg-orange-50 text-orange-800 ring-orange-200",
 };
 
 const PAYMENT_STYLE: Record<string, string> = {
   paid: "bg-primary/10 text-primary-dark ring-primary/25",
   pending: "bg-amber-50 text-amber-800 ring-amber-200",
+  refunded: NEUTRAL,
 };
 
-export const PAYMENT_LABEL: Record<string, string> = { paid: "Paid", pending: "Pending" };
+/** Filter / export labels; the badge is more specific per method (see PaymentBadge). */
+export const PAYMENT_LABEL: Record<string, string> = { paid: "Paid", pending: "Unpaid", refunded: "Refunded" };
 export const METHOD_LABEL: Record<string, string> = { cod: "COD", cashfree: "Online" };
+
+// "Pending" alone didn't say what was pending: for COD it's cash the courier collects.
+const pendingLabel = (method?: string) => (method === "cod" ? "Cash due" : "Not paid");
 
 function Pill({ className, children }: { className: string; children: string }) {
   return (
@@ -34,8 +40,8 @@ export function StatusBadge({ status }: { status: string }) {
   return <Pill className={ORDER_STYLE[status] ?? NEUTRAL}>{STATUS_LABEL[status] ?? status}</Pill>;
 }
 
-export function PaymentBadge({ status }: { status: string }) {
-  return <Pill className={PAYMENT_STYLE[status] ?? NEUTRAL}>{PAYMENT_LABEL[status] ?? status}</Pill>;
+export function PaymentBadge({ status, method }: { status: string; method?: string }) {
+  return <Pill className={PAYMENT_STYLE[status] ?? NEUTRAL}>{status === "pending" ? pendingLabel(method) : (PAYMENT_LABEL[status] ?? status)}</Pill>;
 }
 
 /** Booleans/simple states read as dot + text, not a pill. */

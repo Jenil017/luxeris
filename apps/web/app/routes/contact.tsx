@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import type { Route } from "./+types/contact";
-import { SITE } from "@lux/core/site";
+import { SITE, whatsappDisplay } from "@lux/core/site";
 import { pageMeta } from "~/lib/meta";
 import { WhatsAppIcon } from "@lux/ui/icons";
 
@@ -8,7 +8,7 @@ export const meta: Route.MetaFunction = () =>
   pageMeta({
     title: "Contact",
     description:
-      "Reach the Luxeris team on WhatsApp — we're around any time and usually reply within a few hours.",
+      "Reach the Luxeris team in Bhavnagar on WhatsApp. Questions about a product or an order are answered by a person.",
     path: "/contact",
   });
 
@@ -16,45 +16,46 @@ const waMessage = encodeURIComponent("Hi Luxeris! I have a question.");
 
 export default function ContactPage() {
   return (
-    <div className="mx-auto max-w-2xl px-4 py-16 sm:px-6">
-      <p className="eyebrow text-primary">Contact</p>
-      <h1 className="mt-3 font-display text-4xl sm:text-5xl">Get in touch</h1>
-      <p className="mt-3 text-muted">
-        Questions about a product or an order? The quickest way to reach us is
-        on WhatsApp — message us any time and we&apos;ll get back to you within a
-        few hours.
+    <div className="mx-auto max-w-2xl px-4 pb-8 pt-10 sm:px-6 sm:pt-16">
+      <h1 className="text-section">Talk to us</h1>
+      <p className="mt-4 max-w-[52ch] text-lg leading-relaxed text-muted">
+        A question about a product, an order or a return? WhatsApp is the quickest way to
+        reach us, and a person from our team replies.
       </p>
 
       <a
         href={`https://wa.me/${SITE.whatsapp}?text=${waMessage}`}
         target="_blank"
         rel="noopener noreferrer"
-        className="mt-8 inline-flex items-center gap-3 rounded-full bg-[#25D366] px-7 py-3.5 text-sm font-medium text-white shadow-soft transition-transform hover:scale-[1.02] active:scale-95"
+        className="mt-8 inline-flex min-h-12 items-center gap-3 rounded-full bg-ink px-7 text-sm font-medium text-cream transition-colors hover:bg-primary"
       >
         <WhatsAppIcon size={22} />
-        Chat with us on WhatsApp
+        WhatsApp {whatsappDisplay}
       </a>
 
-      <div className="mt-12 grid gap-8 border-t border-line pt-10 sm:grid-cols-2">
+      <dl className="mt-12 grid gap-8 border-t border-line pt-10 sm:grid-cols-2">
         <div>
-          <h2 className="eyebrow text-muted">Support hours</h2>
-          <p className="mt-1.5 text-ink">Every day, around the clock</p>
-          <p className="text-sm text-muted">
-            Most messages answered within a few hours.
-          </p>
+          <dt className="text-sm text-muted">Based in</dt>
+          <dd className="mt-1 text-lg">{SITE.location}, India</dd>
         </div>
-        <div>
-          <h2 className="eyebrow text-muted">Where we are</h2>
-          <p className="mt-1.5 text-ink">{SITE.location}, India</p>
-        </div>
-      </div>
+        {SITE.email ? (
+          <div>
+            <dt className="text-sm text-muted">Email</dt>
+            <dd className="mt-1 text-lg">
+              <a href={`mailto:${SITE.email}`} className="hover:text-primary">
+                {SITE.email}
+              </a>
+            </dd>
+          </div>
+        ) : null}
+      </dl>
 
       <p className="mt-10 text-sm text-muted">
-        Already placed an order? You can check its status any time from your{" "}
-        <Link to="/account" className="text-primary hover:underline">
-          account
-        </Link>
-        .
+        Already ordered?{" "}
+        <Link to="/track-order" className="font-medium text-primary underline-offset-4 hover:underline">
+          Track your order
+        </Link>{" "}
+        with your order number and email.
       </p>
     </div>
   );

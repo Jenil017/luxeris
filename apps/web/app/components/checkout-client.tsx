@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { track } from "~/lib/track";
 import { Link, useNavigate } from "react-router";
 import { useCart } from "~/components/cart-context";
-import { formatINR } from "@lux/core/format";
+import { formatINR, normalizeIndianPhone } from "@lux/core/format";
 import { couponDiscount, findCoupon, type Coupon } from "@lux/core/coupons";
 import { ShieldIcon } from "@lux/ui/icons";
 import { shippingFor } from "@lux/core/shipping";
@@ -47,6 +48,18 @@ const EMPTY_FORM = {
 };
 
 export type CheckoutInitial = Partial<typeof EMPTY_FORM>;
+type FormField = keyof typeof EMPTY_FORM;
+type FieldError = { field: FormField; message: string };
+
+const INDIAN_STATES = [
+  "Andaman and Nicobar Islands", "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar",
+  "Chandigarh", "Chhattisgarh", "Dadra and Nagar Haveli and Daman and Diu", "Delhi", "Goa",
+  "Gujarat", "Haryana", "Himachal Pradesh", "Jammu and Kashmir", "Jharkhand", "Karnataka",
+  "Kerala", "Ladakh", "Lakshadweep", "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya",
+  "Mizoram", "Nagaland", "Odisha", "Puducherry", "Punjab", "Rajasthan", "Sikkim",
+  "Tamil Nadu", "Telangana", "Tripura", "Uttar Pradesh", "Uttarakhand", "West Bengal",
+];
+
 
 export default function CheckoutClient({ initial }: { initial?: CheckoutInitial }) {
   const navigate = useNavigate();
@@ -55,14 +68,38 @@ export default function CheckoutClient({ initial }: { initial?: CheckoutInitial 
   const [method, setMethod] = useState<"cashfree" | "cod">("cashfree");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldError, setFieldError] = useState<FieldError | null>(null);
   const [couponInput, setCouponInput] = useState("");
   const [coupon, setCoupon] = useState<Coupon | null>(null);
   const [couponMsg, setCouponMsg] = useState<string | null>(null);
+  // Courier check for the pincode. Advisory only: null (unknown) never blocks an order.
+  // Keyed by pincode + method so a stale answer is never shown for a newer pincode.
+  const deliveryKey = `${form.pincode}:${method}`;
+  const [checked, setChecked] = useState<{ key: string; serviceable: boolean | null; etaDays?: number | null } | null>(null);
+  const delivery = checked?.key === deliveryKey ? checked : null;
+  useEffect(() => {
+    if (!/^\d{6}$/.test(form.pincode)) return;
+    let live = true;
+    api<{ serviceable: boolean | null; etaDays?: number | null }>(`/shipping/check?pincode=${form.pincode}&cod=${method === "cod" ? 1 : 0}`)
+      .then((r) => live && setChecked({ key: `${form.pincode}:${method}`, ...r }))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [form.pincode, method]);
 
   const discount = coupon ? couponDiscount(coupon, subtotal) : 0;
   const baseShipping = shippingFor(subtotal);
   const shipping = coupon?.type === "shipping" ? 0 : baseShipping;
   const total = Math.max(0, subtotal - discount) + shipping;
+
+  // One checkout_start per visit to the page, once the bag is known.
+  const started = useRef(false);
+  useEffect(() => {
+    if (!hydrated || lines.length === 0 || started.current) return;
+    started.current = true;
+    track({ name: "checkout_start", value: total });
+  }, [hydrated, lines.length, total]);
 
   function applyCoupon() {
     setCouponMsg(null);
@@ -81,21 +118,36 @@ export default function CheckoutClient({ initial }: { initial?: CheckoutInitial 
     setCouponMsg(`Applied: ${found.label}`);
   }
 
-  function update(field: keyof typeof form, value: string) {
+  function update(field: FormField, value: string) {
     setForm((f) => ({ ...f, [field]: value }));
+    if (fieldError?.field === field) setFieldError(null);
   }
 
-  function validate(): string | null {
-    if (!form.fullName.trim()) return "Please enter your full name.";
+  // Accessible field state: invalid flag, message id, and the message itself.
+  const fieldProps = (name: FormField) => ({
+    id: `co-${name}`,
+    "aria-invalid": fieldError?.field === name || undefined,
+    "aria-describedby": fieldError?.field === name ? `co-${name}-error` : undefined,
+  });
+  const fieldMessage = (name: FormField) =>
+    fieldError?.field === name ? (
+      <span id={`co-${name}-error`} role="alert" className="mt-1.5 block text-sm text-berry">
+        {fieldError.message}
+      </span>
+    ) : null;
+
+  function validate(): FieldError | null {
+    const fail = (field: FormField, message: string): FieldError => ({ field, message });
+    if (!form.fullName.trim()) return fail("fullName", "Enter your full name.");
     if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.fullName.trim()))
-      return "Please enter your name, not your email address.";
-    if (!/^\S+@\S+\.\S+$/.test(form.email)) return "Please enter a valid email.";
+      return fail("fullName", "Enter your name here, not your email address.");
+    if (!/^\S+@\S+\.\S+$/.test(form.email)) return fail("email", "Enter a valid email, like name@gmail.com.");
     if (!/^[6-9]\d{9}$/.test(form.phone))
-      return "Please enter a valid 10-digit Indian mobile number.";
-    if (!form.address.trim()) return "Please enter your address.";
-    if (!form.city.trim()) return "Please enter your city.";
-    if (!form.state.trim()) return "Please enter your state.";
-    if (!/^\d{6}$/.test(form.pincode)) return "Please enter a valid 6-digit pincode.";
+      return fail("phone", "Enter a 10-digit mobile number starting with 6, 7, 8 or 9.");
+    if (!form.address.trim()) return fail("address", "Enter your house number and street.");
+    if (!form.city.trim()) return fail("city", "Enter your city.");
+    if (!form.state.trim()) return fail("state", "Choose your state.");
+    if (!/^\d{6}$/.test(form.pincode)) return fail("pincode", "Enter your 6-digit pincode.");
     return null;
   }
 
@@ -113,15 +165,18 @@ export default function CheckoutClient({ initial }: { initial?: CheckoutInitial 
   }
 
   function finishWith(orderNo: number, via: string) {
+    track({ name: "order_placed", value: total, paymentMethod: method });
     clear();
     navigate(`/order-confirmation?method=${via}&order=${orderNo}`);
   }
 
   async function placeOrder() {
     setError(null);
-    const validationError = validate();
-    if (validationError) {
-      setError(validationError);
+    const invalid = validate();
+    setFieldError(invalid);
+    if (invalid) {
+      // Take the user to the field that needs fixing.
+      requestAnimationFrame(() => document.getElementById(`co-${invalid.field}`)?.focus());
       return;
     }
     if (lines.length === 0) return;
@@ -199,7 +254,7 @@ export default function CheckoutClient({ initial }: { initial?: CheckoutInitial 
   }
 
   const inputClass =
-    "mt-1.5 w-full rounded-lg border border-line bg-cream px-4 py-2.5 text-sm outline-none focus:border-primary";
+    "mt-1.5 min-h-12 w-full rounded-xl border bg-cream px-4 text-base outline-none transition-colors focus:border-ink aria-invalid:border-berry sm:text-sm";
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
@@ -209,7 +264,7 @@ export default function CheckoutClient({ initial }: { initial?: CheckoutInitial 
         {/* Form */}
         <form
           id="checkout-form"
-          noValidate={false}
+          noValidate
           onSubmit={(e) => {
             e.preventDefault();
             placeOrder();
@@ -224,9 +279,11 @@ export default function CheckoutClient({ initial }: { initial?: CheckoutInitial 
                   className={inputClass}
                   autoComplete="name"
                   required
+                  {...fieldProps("fullName")}
                   value={form.fullName}
                   onChange={(e) => update("fullName", e.target.value)}
                 />
+                {fieldMessage("fullName")}
               </label>
               <label className="block">
                 <span className="text-sm font-medium">Email</span>
@@ -235,24 +292,27 @@ export default function CheckoutClient({ initial }: { initial?: CheckoutInitial 
                   className={inputClass}
                   autoComplete="email"
                   required
+                  {...fieldProps("email")}
                   value={form.email}
                   onChange={(e) => update("email", e.target.value)}
                 />
+                {fieldMessage("email")}
               </label>
               <label className="block">
                 <span className="text-sm font-medium">Phone</span>
                 <input
                   type="tel"
-                  inputMode="numeric"
-                  maxLength={10}
+                  inputMode="tel"
                   className={inputClass}
-                  autoComplete="tel"
+                  autoComplete="tel-national"
                   required
                   pattern="[6-9][0-9]{9}"
                   title="Enter a valid 10-digit Indian mobile number"
+                  {...fieldProps("phone")}
                   value={form.phone}
-                  onChange={(e) => update("phone", e.target.value.replace(/\D/g, ""))}
+                  onChange={(e) => update("phone", normalizeIndianPhone(e.target.value))}
                 />
+                {fieldMessage("phone")}
               </label>
               <label className="block sm:col-span-2">
                 <span className="text-sm font-medium">Address</span>
@@ -260,9 +320,11 @@ export default function CheckoutClient({ initial }: { initial?: CheckoutInitial 
                   className={inputClass}
                   autoComplete="street-address"
                   required
+                  {...fieldProps("address")}
                   value={form.address}
                   onChange={(e) => update("address", e.target.value)}
                 />
+                {fieldMessage("address")}
               </label>
               <label className="block">
                 <span className="text-sm font-medium">City</span>
@@ -270,19 +332,32 @@ export default function CheckoutClient({ initial }: { initial?: CheckoutInitial 
                   className={inputClass}
                   autoComplete="address-level2"
                   required
+                  {...fieldProps("city")}
                   value={form.city}
                   onChange={(e) => update("city", e.target.value)}
                 />
+                {fieldMessage("city")}
               </label>
               <label className="block">
                 <span className="text-sm font-medium">State</span>
-                <input
+                <select
                   className={inputClass}
                   autoComplete="address-level1"
                   required
+                  {...fieldProps("state")}
                   value={form.state}
                   onChange={(e) => update("state", e.target.value)}
-                />
+                >
+                  <option value="" disabled>
+                    Choose state
+                  </option>
+                  {INDIAN_STATES.map((st) => (
+                    <option key={st} value={st}>
+                      {st}
+                    </option>
+                  ))}
+                </select>
+                {fieldMessage("state")}
               </label>
               <label className="block">
                 <span className="text-sm font-medium">Pincode</span>
@@ -294,9 +369,19 @@ export default function CheckoutClient({ initial }: { initial?: CheckoutInitial 
                   required
                   pattern="[0-9]{6}"
                   title="Enter a valid 6-digit pincode"
+                  {...fieldProps("pincode")}
                   value={form.pincode}
                   onChange={(e) => update("pincode", e.target.value.replace(/\D/g, ""))}
                 />
+                {fieldMessage("pincode")}
+                {fieldError?.field !== "pincode" && delivery?.serviceable === true && delivery.etaDays ? (
+                  <span className="mt-1 block text-xs text-muted">Delivers in about {delivery.etaDays} day{delivery.etaDays === 1 ? "" : "s"}</span>
+                ) : null}
+                {fieldError?.field !== "pincode" && delivery?.serviceable === false ? (
+                  <span role="status" className="mt-1 block text-xs text-berry">
+                    {method === "cod" ? "Cash on delivery isn't available here. Choose online payment." : "Our couriers don't reach this pincode yet. Message us on WhatsApp."}
+                  </span>
+                ) : null}
               </label>
             </div>
           </section>
@@ -320,7 +405,7 @@ export default function CheckoutClient({ initial }: { initial?: CheckoutInitial 
                 <span>
                   <span className="block font-medium">Pay online (Cashfree)</span>
                   <span className="block text-sm text-muted">
-                    UPI, cards, net banking & wallets — secure & instant.
+                    UPI, cards, net banking and wallets, processed by Cashfree.
                   </span>
                 </span>
               </label>
@@ -379,28 +464,33 @@ export default function CheckoutClient({ initial }: { initial?: CheckoutInitial 
 
             {/* Coupon */}
             <div className="mt-5 border-t border-line pt-4">
-              <div className="flex gap-2">
+              <label htmlFor="coupon" className="text-sm font-medium">
+                Coupon code
+              </label>
+              <div className="mt-1.5 flex gap-2">
                 <input
+                  id="coupon"
                   type="text"
-                  placeholder="Coupon code"
+                  autoComplete="off"
+                  aria-describedby="coupon-msg"
                   value={couponInput}
                   onChange={(e) => setCouponInput(e.target.value)}
-                  className="w-full rounded-lg border border-line bg-cream px-3 py-2 text-sm uppercase outline-none focus:border-primary"
+                  className="min-h-11 w-full rounded-xl border bg-cream px-3 text-base uppercase outline-none focus:border-ink sm:text-sm"
                 />
                 <button
                   type="button"
                   onClick={applyCoupon}
-                  className="shrink-0 rounded-lg border border-primary px-4 py-2 text-sm font-medium text-primary transition-colors hover:bg-primary hover:text-cream"
+                  className="min-h-11 shrink-0 rounded-xl border border-ink px-4 text-sm font-medium text-ink transition-colors hover:bg-ink hover:text-cream"
                 >
                   Apply
                 </button>
               </div>
               {couponMsg ? (
-                <p className={`mt-2 text-xs ${coupon ? "text-leaf" : "text-berry"}`}>
+                <p id="coupon-msg" role="status" className={`mt-2 text-sm ${coupon ? "text-leaf" : "text-berry"}`}>
                   {couponMsg}
                 </p>
               ) : (
-                <p className="mt-2 text-xs text-muted">
+                <p id="coupon-msg" className="mt-2 text-xs text-muted">
                   Try <span className="font-medium">WELCOME10</span> for 10% off.
                 </p>
               )}
@@ -428,7 +518,7 @@ export default function CheckoutClient({ initial }: { initial?: CheckoutInitial 
             </dl>
 
             {error ? (
-              <p className="mt-4 rounded-lg bg-primary/10 px-3 py-2 text-sm text-primary">
+              <p role="alert" className="mt-4 rounded-lg bg-berry/10 px-3 py-2.5 text-sm text-berry">
                 {error}
               </p>
             ) : null}
@@ -437,7 +527,7 @@ export default function CheckoutClient({ initial }: { initial?: CheckoutInitial 
               type="submit"
               form="checkout-form"
               disabled={loading || !hydrated}
-              className="mt-5 flex w-full items-center justify-center rounded-full bg-primary px-6 py-3.5 text-sm font-medium text-cream transition-all duration-200 hover:bg-primary-dark active:scale-95 disabled:cursor-not-allowed disabled:opacity-60"
+              className="mt-5 flex min-h-12 w-full items-center justify-center rounded-full bg-primary px-6 text-sm font-medium text-cream transition-[background-color,transform] duration-300 hover:bg-primary-dark active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {loading
                 ? "Processing…"

@@ -6,7 +6,7 @@ import PasswordInput from "@lux/ui/password-input";
 import { safeNext } from "~/lib/safe-next";
 
 const inputClass =
-  "mt-1.5 w-full rounded-lg border border-line bg-cream px-4 py-2.5 text-sm outline-none focus:border-primary";
+  "mt-1.5 min-h-12 w-full rounded-xl border bg-cream px-4 text-base outline-none transition-colors focus:border-ink aria-invalid:border-berry sm:text-sm";
 
 export default function CustomerAuthForm({
   next,
@@ -87,18 +87,18 @@ export default function CustomerAuthForm({
           />
         </label>
 
-        <label className="flex items-center gap-2 text-sm text-muted">
+        <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-muted">
           <input
             type="checkbox"
             name="remember"
             defaultChecked
-            className="accent-primary"
+            className="size-5 accent-primary"
           />
           Keep me signed in for 30 days
         </label>
 
         {error ? (
-          <p className="rounded-lg bg-berry/10 px-3 py-2 text-sm text-berry">
+          <p role="alert" className="rounded-lg bg-berry/10 px-3 py-2 text-sm text-berry">
             {error}
           </p>
         ) : null}

@@ -1,54 +1,77 @@
 import Stars from "./stars";
-import { CheckIcon } from "@lux/ui/icons";
-import type { Review } from "@lux/core/reviews";
+import { SITE, whatsappConfigured } from "@lux/core/site";
+import { reviewMonth, type Review, type ReviewSummary } from "@lux/core/reviews";
 
 export default function Reviews({
-  rating,
-  count,
+  productName,
+  summary,
   reviews,
 }: {
-  rating: number;
-  count: number;
+  productName: string;
+  summary: ReviewSummary | null;
   reviews: Review[];
 }) {
-  if (!reviews.length) return null;
+  const askLink = whatsappConfigured
+    ? `https://wa.me/${SITE.whatsapp}?text=${encodeURIComponent(`Review for ${productName}: `)}`
+    : null;
 
   return (
-    <section id="reviews" className="mt-20 border-t border-line pt-12">
-      <div className="grid gap-8 md:grid-cols-[260px_1fr]">
-        <div className="md:sticky md:top-28 md:self-start">
-          <h2 className="font-display text-3xl">Reviews</h2>
-          <div className="mt-4 flex items-end gap-3">
-            <span className="font-display text-5xl leading-none">
-              {rating.toFixed(1)}
-            </span>
-            <div className="pb-1">
-              <Stars rating={rating} showNumber={false} size={18} />
-              <p className="mt-1 text-sm text-muted">{count} reviews</p>
+    <section id="reviews" aria-labelledby="reviews-title" className="mt-20 border-t border-line pt-12">
+      <div className="grid gap-8 md:grid-cols-[280px_1fr] md:gap-12">
+        <div className="md:sticky md:top-32 md:self-start">
+          <h2 id="reviews-title" className="text-section">
+            Reviews
+          </h2>
+          {summary ? (
+            <div className="mt-5 flex items-end gap-3">
+              <span className="font-display text-6xl leading-none tabular-nums">
+                {summary.average.toFixed(1)}
+              </span>
+              <div className="pb-1">
+                <Stars rating={summary.average} showNumber={false} size={18} />
+                <p className="mt-1 text-sm text-muted">
+                  {summary.count} {summary.count === 1 ? "review" : "reviews"}
+                </p>
+              </div>
             </div>
-          </div>
+          ) : null}
+          {askLink ? (
+            <a
+              href={askLink}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-6 inline-flex min-h-11 items-center rounded-full border border-ink/20 px-5 text-sm font-medium transition-colors hover:border-primary hover:text-primary"
+            >
+              Used it? Send us your review
+            </a>
+          ) : null}
         </div>
 
-        <ul className="space-y-6">
-          {reviews.map((r, i) => (
-            <li key={i} className="border-b border-line pb-6 last:border-0">
-              <div className="flex items-center justify-between gap-3">
-                <Stars rating={r.rating} showNumber={false} size={14} />
-                <span className="text-xs text-muted">{r.date}</span>
-              </div>
-              <h3 className="mt-2 font-medium">{r.title}</h3>
-              <p className="mt-1 text-sm leading-relaxed text-muted">{r.body}</p>
-              <p className="mt-2 flex items-center gap-1.5 text-xs text-muted">
-                {r.author}
-                {r.verified ? (
-                  <span className="inline-flex items-center gap-0.5 text-leaf">
-                    <CheckIcon size={12} /> Verified buyer
-                  </span>
-                ) : null}
-              </p>
-            </li>
-          ))}
-        </ul>
+        {reviews.length ? (
+          <ul className="divide-y divide-line">
+            {reviews.map((r, i) => (
+              <li key={`${r.author}-${r.date}-${i}`} className="py-7 first:pt-0">
+                <Stars rating={r.rating} showNumber={false} size={15} />
+                <blockquote className="mt-3 max-w-[65ch] text-lg leading-relaxed text-ink">
+                  {r.body}
+                </blockquote>
+                <p className="mt-3 text-sm text-muted">
+                  <span className="font-medium text-ink">{r.author}</span>
+                  {r.city ? `, ${r.city}` : ""} · {reviewMonth(r.date)}
+                  {r.source ? ` · via ${r.source}` : ""}
+                </p>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <div className="max-w-[60ch] rounded-card bg-cream-dark p-6 sm:p-8">
+            <p className="font-display text-2xl">No reviews yet.</p>
+            <p className="mt-3 leading-relaxed text-muted">
+              Luxeris is a new label, and this page only shows reviews that real customers
+              send us. Questions before you order? Message us and a person will reply.
+            </p>
+          </div>
+        )}
       </div>
     </section>
   );

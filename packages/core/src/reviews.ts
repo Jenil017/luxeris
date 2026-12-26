@@ -1,158 +1,65 @@
-// Placeholder reviews. Swap in real customer reviews before launch, or wire
-// to a reviews source. Keyed by product slug.
+// Real customer reviews only — never write these yourself. Add one entry per
+// review a customer actually sent (WhatsApp, email, Instagram, Flipkart), in
+// their own words. Hinglish and Gujlish are welcome: keep the text as written.
+// Ratings shown on the site and in search results are computed from this list,
+// so an empty list shows "No reviews yet" instead of made-up numbers.
+//
+// Example:
+//   "pomegranate-night-cream-retinol-bakuchiol": [
+//     {
+//       author: "Riya P.",
+//       city: "Surat",
+//       rating: 5,
+//       date: "2027-01",
+//       body: "Cream bahu j smooth che, 2 week ma skin soft lagi.",
+//       source: "WhatsApp",
+//     },
+//   ],
 
 export interface Review {
+  /** First name + initial, as the customer agreed to be shown. */
   author: string;
-  rating: number;
+  city?: string;
+  rating: 1 | 2 | 3 | 4 | 5;
+  /** Month the review was received, "YYYY-MM". */
   date: string;
-  title: string;
   body: string;
-  verified?: boolean;
+  /** Where the review came from, shown as "via WhatsApp". */
+  source?: string;
 }
 
-const REVIEWS: Record<string, Review[]> = {
-  "pomegranate-night-cream-retinol-bakuchiol": [
-    {
-      author: "Ananya R.",
-      rating: 5,
-      date: "Apr 2026",
-      title: "Skin feels smoother in 2 weeks",
-      body: "Gentle enough for my sensitive skin and I've noticed my texture looking much more even. No irritation at all.",
-      verified: true,
-    },
-    {
-      author: "Meera S.",
-      rating: 5,
-      date: "Mar 2026",
-      title: "Worth every rupee",
-      body: "Rich but absorbs fast. Wake up with plump, glowing skin. Repurchasing for sure.",
-      verified: true,
-    },
-    {
-      author: "Karthik V.",
-      rating: 4,
-      date: "Mar 2026",
-      title: "Good results, lovely finish",
-      body: "Started slow as suggested. A month in and fine lines around my eyes look softer.",
-      verified: true,
-    },
-  ],
-  "pomegranate-night-cream-classic": [
-    {
-      author: "Priya N.",
-      rating: 5,
-      date: "Apr 2026",
-      title: "My winter staple",
-      body: "So nourishing without feeling greasy. My dry patches are gone.",
-      verified: true,
-    },
-    {
-      author: "Sneha T.",
-      rating: 4,
-      date: "Feb 2026",
-      title: "Lovely everyday cream",
-      body: "Light pomegranate scent, sinks in beautifully. Great value.",
-      verified: true,
-    },
-  ],
-  "pomegranate-youth-renewal-night-cream": [
-    {
-      author: "Divya M.",
-      rating: 5,
-      date: "Apr 2026",
-      title: "Radiance boost",
-      body: "The 100g pack lasts ages. Skin looks brighter and more refined.",
-      verified: true,
-    },
-    {
-      author: "Aisha K.",
-      rating: 4,
-      date: "Mar 2026",
-      title: "Gentle retinol",
-      body: "First retinol that didn't make me peel. Building up slowly and loving it.",
-      verified: true,
-    },
-  ],
-  "rosemary-hair-growth-shampoo": [
-    {
-      author: "Rahul D.",
-      rating: 5,
-      date: "Apr 2026",
-      title: "Less hair fall already",
-      body: "Three weeks in and noticeably less shedding in the shower. Smells amazing too.",
-      verified: true,
-    },
-    {
-      author: "Pooja G.",
-      rating: 4,
-      date: "Mar 2026",
-      title: "Hair feels thicker",
-      body: "Doesn't dry out my scalp like other rosemary shampoos. The pack of 2 is great value.",
-      verified: true,
-    },
-    {
-      author: "Nikhil B.",
-      rating: 5,
-      date: "Feb 2026",
-      title: "Switched the whole family",
-      body: "Gentle and effective. We all use it now.",
-      verified: true,
-    },
-  ],
-  "magic-bubble-drain-toilet-cleaner-tablets": [
-    {
-      author: "Sunita P.",
-      rating: 5,
-      date: "Apr 2026",
-      title: "So easy and effective",
-      body: "Drop, fizz, flush. My drains are finally odour-free. The lemon scent is fresh.",
-      verified: true,
-    },
-    {
-      author: "Arjun L.",
-      rating: 4,
-      date: "Mar 2026",
-      title: "No more scrubbing",
-      body: "Works well for weekly maintenance. Great value pack.",
-      verified: true,
-    },
-  ],
-};
-
-export interface FeaturedTestimonial extends Review {
-  product: string;
+export interface ReviewSummary {
+  average: number;
+  count: number;
 }
 
-export const FEATURED_TESTIMONIALS: FeaturedTestimonial[] = [
-  {
-    author: "Ananya R.",
-    rating: 5,
-    date: "Apr 2026",
-    title: "Skin feels smoother in 2 weeks",
-    body: "Gentle enough for my sensitive skin and my texture looks much more even. No irritation at all.",
-    product: "Pomegranate Night Cream",
-    verified: true,
-  },
-  {
-    author: "Rahul D.",
-    rating: 5,
-    date: "Apr 2026",
-    title: "Less hair fall already",
-    body: "Three weeks in and noticeably less shedding in the shower. Smells amazing too.",
-    product: "Rosemary Hair Growth Shampoo",
-    verified: true,
-  },
-  {
-    author: "Sunita P.",
-    rating: 5,
-    date: "Apr 2026",
-    title: "So easy and effective",
-    body: "Drop, fizz, flush. My drains are finally odour-free and the lemon scent is fresh.",
-    product: "Drain & Toilet Cleaner Tablets",
-    verified: true,
-  },
-];
+const REVIEWS: Record<string, Review[]> = {};
 
 export function getReviews(slug: string): Review[] {
   return REVIEWS[slug] ?? [];
+}
+
+export function summarize(reviews: Review[]): ReviewSummary | null {
+  if (!reviews.length) return null;
+  const total = reviews.reduce((sum, r) => sum + r.rating, 0);
+  return { average: Math.round((total / reviews.length) * 10) / 10, count: reviews.length };
+}
+
+/** Newest reviews across every product, for the home page. */
+export function latestReviews(limit: number): (Review & { slug: string })[] {
+  return Object.entries(REVIEWS)
+    .flatMap(([slug, list]) => list.map((r) => ({ ...r, slug })))
+    .sort((a, b) => b.date.localeCompare(a.date))
+    .slice(0, limit);
+}
+
+/** "2027-01" → "Jan 2027". */
+export function reviewMonth(date: string): string {
+  const [y, m] = date.split("-").map(Number);
+  if (!y || !m) return date;
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString("en-IN", {
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 }

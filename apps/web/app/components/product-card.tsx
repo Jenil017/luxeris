@@ -1,58 +1,84 @@
 import { Link } from "react-router";
+import { responsive } from "~/lib/image";
 import type { Product } from "@lux/core/types";
-import { CATEGORIES } from "@lux/core/products";
+import { getReviews, summarize } from "@lux/core/reviews";
 import Price from "./price";
 import Stars from "./stars";
 import AddToCartButton from "./add-to-cart-button";
-import { ArrowRightIcon } from "@lux/ui/icons";
 
 export default function ProductCard({ product }: { product: Product }) {
-  const category = CATEGORIES[product.category];
   const href = `/products/${product.slug}`;
   const hasVariants = !!product.variants?.length;
+  const soldOut = product.stock === 0;
+  const second = product.gallery?.[1];
+  const reviews = summarize(getReviews(product.slug));
 
   return (
-    <article className="group flex flex-col">
+    <article className="group flex w-full min-w-0 flex-col">
       <Link
         to={href}
+        viewTransition
         className="relative block aspect-square overflow-hidden rounded-card bg-cream-dark"
       >
         <img
           src={product.image}
+          {...responsive(product.image, "(min-width: 1024px) 22vw, (min-width: 640px) 30vw, 50vw")}
           alt={product.name}
+          width={800}
+          height={800}
           loading="lazy"
           decoding="async"
-          className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
+          className="absolute inset-0 h-full w-full object-cover transition-[transform,opacity] duration-700 ease-[var(--ease-out-quint)] [@media(hover:hover)]:group-hover:scale-[1.04]"
         />
-        {product.badges?.[0] ? (
-          <span className="absolute left-3 top-3 rounded-full bg-cream/90 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-berry backdrop-blur">
+        {second ? (
+          <img
+            src={second}
+            {...responsive(second, "(min-width: 1024px) 22vw, (min-width: 640px) 30vw, 50vw")}
+            alt=""
+            aria-hidden
+            loading="lazy"
+            decoding="async"
+            className="absolute inset-0 hidden h-full w-full object-cover opacity-0 transition-opacity duration-500 [@media(hover:hover)]:block [@media(hover:hover)]:group-hover:opacity-100"
+          />
+        ) : null}
+        {soldOut ? (
+          <span className="absolute left-3 top-3 rounded-full bg-ink px-3 py-1 text-xs font-medium text-cream">
+            Sold out
+          </span>
+        ) : product.badges?.[0] ? (
+          <span className="absolute left-3 top-3 rounded-full bg-cream px-3 py-1 text-xs font-medium text-ink">
             {product.badges[0]}
           </span>
         ) : null}
       </Link>
 
       <div className="mt-4 flex flex-1 flex-col">
-        <div className="flex items-center justify-between gap-2">
-          <span className="eyebrow text-muted">{category.name}</span>
-          <Stars rating={product.rating} size={13} showNumber={false} />
-        </div>
-
-        <h3 className="mt-1.5 font-display text-lg leading-snug">
-          <Link to={href} className="transition-colors hover:text-primary">
+        <h3 className="font-sans text-base font-medium leading-snug tracking-normal">
+          <Link to={href} viewTransition className="transition-colors hover:text-primary">
             {product.name}
           </Link>
         </h3>
-        <p className="mt-1 line-clamp-2 text-sm text-muted">{product.tagline}</p>
+        <p className="mt-1 text-sm text-muted">{product.tagline}</p>
+        {reviews ? (
+          <div className="mt-2">
+            <Stars rating={reviews.average} count={reviews.count} size={13} />
+          </div>
+        ) : null}
 
-        <div className="mt-auto pt-3.5">
+        <div className="mt-auto pt-4">
           <Price price={product.price} mrp={product.mrp} size="sm" />
           <div className="mt-3">
-            {hasVariants ? (
+            {soldOut ? (
+              <span className="flex min-h-11 w-full items-center justify-center rounded-full border border-line text-sm text-muted">
+                Sold out
+              </span>
+            ) : hasVariants ? (
               <Link
                 to={href}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-primary px-5 py-2.5 text-sm font-medium text-primary transition-colors hover:bg-primary hover:text-cream"
+                viewTransition
+                className="flex min-h-11 w-full items-center justify-center rounded-full border border-ink/20 px-4 text-sm font-medium text-ink transition-colors hover:border-primary hover:text-primary"
               >
-                Choose options <ArrowRightIcon size={16} />
+                Choose size
               </Link>
             ) : (
               <AddToCartButton product={product} full />

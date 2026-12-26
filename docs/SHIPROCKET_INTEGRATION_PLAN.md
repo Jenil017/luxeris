@@ -1,6 +1,6 @@
 # Shiprocket Delivery Integration — Implementation Plan
 
-> Status: **PLAN ONLY** — no code written yet. Review this, then we build.
+> Status: **SUPERSEDED: built** (2026-12-25) on the Workers/Turso stack. As-built design: `docs/DECISIONS.md` D-8; setup: `docs/GO_LIVE.md`. Kept for history; the stack details below are outdated.
 > Project: Maison Luxe (Luxeris / Rosevex) — Next.js 16.2 + Drizzle + Neon Postgres
 > Audience: D2C, mostly intra-Gujarat, Meta ads traffic
 > Decisions locked in: **Aggregator = Shiprocket**, **Manual-confirm shipments**, **COD + Prepaid**

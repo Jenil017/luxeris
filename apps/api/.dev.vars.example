@@ -1,0 +1,27 @@
+# Copy to .dev.vars for `pnpm dev`. Production: `wrangler secret put NAME` (see docs/GO_LIVE.md).
+TURSO_DATABASE_URL=
+TURSO_AUTH_TOKEN=
+ENVIRONMENT=development
+SITE_URL=http://localhost:5173
+WEB_ORIGIN=http://localhost:5173
+ADMIN_ORIGIN=http://localhost:5174
+AUTH_SECRET=
+ADMIN_EMAIL=
+ADMIN_PASSWORD=
+
+# Cashfree: sandbox keys locally (Developers → API Keys, Test mode).
+CASHFREE_ENV=sandbox
+CASHFREE_APP_ID=
+CASHFREE_SECRET_KEY=
+
+# Brevo transactional email
+BREVO_API_KEY=
+ORDER_EMAIL_FROM=
+ORDER_EMAIL_BCC=
+
+# Shiprocket has no sandbox: these act on the live account (wallet charges on booking).
+SHIPROCKET_EMAIL=
+SHIPROCKET_PASSWORD=
+SHIPROCKET_PICKUP_LOCATION=
+SHIPROCKET_PICKUP_PINCODE=
+SHIPROCKET_WEBHOOK_TOKEN=

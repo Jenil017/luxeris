@@ -1,8 +1,10 @@
 import { data, Link } from "react-router";
+import { track } from "~/lib/track";
+import { useEffect } from "react";
 import type { Route } from "./+types/product";
 import { getByCategory, getProduct } from "@lux/core/catalog";
 import { CATEGORIES } from "@lux/core/products";
-import { getReviews } from "@lux/core/reviews";
+import { getReviews, summarize } from "@lux/core/reviews";
 import { CATEGORY_FAQS } from "@lux/core/faqs";
 import { SITE } from "@lux/core/site";
 import { breadcrumbLd, faqLd, productLd } from "~/lib/seo";
@@ -25,9 +27,10 @@ export async function loader({ params }: Route.LoaderArgs) {
     .filter((p) => p.slug !== product.slug)
     .slice(0, 4);
   const reviews = getReviews(product.slug);
+  const summary = summarize(reviews);
   const faqs = CATEGORY_FAQS[product.category] ?? [];
 
-  return { product, category, related, reviews, faqs };
+  return { product, category, related, reviews, summary, faqs };
 }
 
 export const meta: Route.MetaFunction = (args) => {
@@ -65,7 +68,8 @@ export const meta: Route.MetaFunction = (args) => {
 };
 
 export default function ProductPage({ loaderData }: Route.ComponentProps) {
-  const { product, category, related, reviews, faqs } = loaderData;
+  const { product, category, related, reviews, summary, faqs } = loaderData;
+  useEffect(() => track({ name: "product_view", slug: product.slug }), [product.slug]);
 
   const breadcrumb = breadcrumbLd([
     { name: "Home", url: "/" },
@@ -75,58 +79,58 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
   ]);
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-      <JsonLd data={productLd(product)} />
+    <div className="mx-auto max-w-7xl px-4 pb-8 pt-4 sm:px-6 sm:pt-6">
+      <JsonLd data={productLd(product, summary)} />
       <JsonLd data={breadcrumb} />
       {faqs.length ? <JsonLd data={faqLd(faqs)} /> : null}
-      {/* Breadcrumb */}
-      <nav className="flex flex-wrap items-center text-xs text-muted">
-        <Link to="/" className="py-1 hover:text-primary">
-          Home
-        </Link>
-        <span className="mx-2">/</span>
-        <Link to="/shop" className="py-1 hover:text-primary">
-          Shop
-        </Link>
-        <span className="mx-2">/</span>
-        <Link
-          to={`/shop?category=${product.category}`}
-          className="py-1 hover:text-primary"
-        >
-          {category.name}
-        </Link>
+
+      <nav aria-label="Breadcrumb" className="text-sm text-muted">
+        <ol className="flex flex-wrap items-center">
+          <li>
+            <Link to="/shop" viewTransition className="inline-flex min-h-11 items-center hover:text-primary">
+              Shop
+            </Link>
+          </li>
+          <li aria-hidden className="mx-2">
+            /
+          </li>
+          <li>
+            <Link
+              to={`/shop?category=${product.category}`}
+              viewTransition
+              className="inline-flex min-h-11 items-center hover:text-primary"
+            >
+              {category.name}
+            </Link>
+          </li>
+        </ol>
       </nav>
 
-      <div className="mt-6 grid gap-10 lg:grid-cols-2">
-        {/* Gallery */}
-        <ProductGallery
-          images={product.gallery?.length ? product.gallery : [product.image]}
-          alt={product.name}
-          badge={product.badges?.[0]}
-        />
+      {/* Phone order: title + price, gallery, options. Desktop: gallery left, info right. */}
+      <div className="mt-2 grid gap-x-14 gap-y-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+        <header className="lg:col-start-2 lg:pt-2">
+          <h1 className="text-[clamp(1.75rem,2.4vw+1.1rem,3.25rem)] leading-[1.08]">{product.name}</h1>
+          <p className="mt-2 text-muted sm:mt-3 sm:text-lg">{product.tagline}</p>
+          {summary ? (
+            <a href="#reviews" className="mt-3 inline-flex min-h-11 items-center">
+              <Stars rating={summary.average} count={summary.count} />
+            </a>
+          ) : null}
+        </header>
 
-        {/* Info */}
-        <div>
-          <Link
-            to={`/shop?category=${product.category}`}
-            className="eyebrow inline-block py-1.5 text-primary hover:underline"
-          >
-            {category.name}
-          </Link>
-          <h1 className="mt-2 font-display text-4xl leading-tight sm:text-5xl">
-            {product.name}
-          </h1>
-          <p className="mt-3 text-lg text-muted">{product.tagline}</p>
-          <div className="mt-4">
-            <Stars rating={product.rating} count={product.reviewCount} />
-          </div>
+        <div className="lg:col-start-1 lg:row-span-2 lg:row-start-1">
+          <ProductGallery
+            images={product.gallery?.length ? product.gallery : [product.image]}
+            alt={product.name}
+            badge={product.badges?.[0]}
+          />
+        </div>
 
+        <div className="lg:col-start-2">
           <ProductBuyBox product={product} />
 
-          <div className="mt-6 border-t border-line pt-6">
-            <p className="text-sm leading-relaxed text-ink">
-              {product.shortDescription}
-            </p>
+          <div className="mt-8 border-t border-line pt-7">
+            <p className="max-w-[60ch] leading-relaxed text-ink">{product.shortDescription}</p>
             <ul className="mt-5 space-y-2.5">
               {product.highlights.map((h) => (
                 <li key={h} className="flex gap-3 text-sm text-ink">
@@ -139,63 +143,55 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
         </div>
       </div>
 
-      {/* Details */}
-      <div className="mt-16 grid gap-10 border-t border-line pt-12 md:grid-cols-2 lg:grid-cols-3">
-        <div className="md:col-span-2 lg:col-span-1">
-          <h2 className="font-display text-2xl">Description</h2>
-          <div className="mt-4 space-y-4 text-sm leading-relaxed text-muted">
+      <div className="mt-20 grid gap-12 border-t border-line pt-12 md:grid-cols-2 lg:grid-cols-3">
+        <section className="md:col-span-2 lg:col-span-1">
+          <h2 className="font-display text-3xl">About it</h2>
+          <div className="mt-4 max-w-[65ch] space-y-4 leading-relaxed text-muted">
             {product.description.map((para, i) => (
               <p key={i}>{para}</p>
             ))}
           </div>
-        </div>
+        </section>
 
         {product.howToUse?.length ? (
-          <div>
-            <h2 className="font-display text-2xl">How to use</h2>
-            <ol className="mt-4 space-y-3 text-sm text-muted">
+          <section>
+            <h2 className="font-display text-3xl">How to use</h2>
+            <ol className="mt-4 space-y-3 text-muted">
               {product.howToUse.map((step, i) => (
                 <li key={i} className="flex gap-3">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-sage text-xs font-semibold text-primary">
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-sage text-xs font-semibold tabular-nums text-primary">
                     {i + 1}
                   </span>
-                  {step}
+                  <span className="pt-0.5">{step}</span>
                 </li>
               ))}
             </ol>
-          </div>
+          </section>
         ) : null}
 
         {product.ingredients ? (
-          <div>
-            <h2 className="font-display text-2xl">Ingredients</h2>
-            <p className="mt-4 text-sm leading-relaxed text-muted">
-              {product.ingredients}
-            </p>
-          </div>
+          <section>
+            <h2 className="font-display text-3xl">Full ingredients</h2>
+            <p className="mt-4 text-sm leading-relaxed text-muted">{product.ingredients}</p>
+          </section>
         ) : null}
       </div>
 
-      {/* Product FAQ */}
-      <section className="mt-16 border-t border-line pt-12">
-        <h2 className="font-display text-3xl">Questions, answered</h2>
-        <div className="mt-6 max-w-3xl">
-          <FaqList items={faqs} />
-        </div>
-      </section>
+      {faqs.length ? (
+        <section className="mt-20 border-t border-line pt-12">
+          <h2 className="text-section">Questions, answered</h2>
+          <div className="mt-8 max-w-3xl">
+            <FaqList items={faqs} />
+          </div>
+        </section>
+      ) : null}
 
-      {/* Reviews */}
-      <Reviews
-        rating={product.rating}
-        count={product.reviewCount}
-        reviews={reviews}
-      />
+      <Reviews productName={product.name} summary={summary} reviews={reviews} />
 
-      {/* Related */}
       {related.length > 0 ? (
         <section className="mt-20 border-t border-line pt-12">
-          <h2 className="font-display text-3xl">You may also like</h2>
-          <div className="mt-8 grid grid-cols-2 gap-x-6 gap-y-10 md:grid-cols-4">
+          <h2 className="text-section">More from {category.name.toLowerCase()}</h2>
+          <div className="mt-10 grid grid-cols-2 gap-x-4 gap-y-12 sm:gap-x-6 md:grid-cols-4">
             {related.map((p) => (
               <ProductCard key={p.slug} product={p} />
             ))}

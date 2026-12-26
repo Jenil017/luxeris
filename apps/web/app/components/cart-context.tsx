@@ -13,8 +13,10 @@ import {
   setCart,
   subscribeCart,
   subscribeNever,
+  lineLimit,
   type CartLine,
 } from "~/lib/cart-store";
+import { track } from "~/lib/track";
 
 export type { CartLine };
 
@@ -60,7 +62,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
         const existing = prev.find((l) => l.key === key);
         if (existing) {
           return prev.map((l) =>
-            l.key === key ? { ...l, qty: l.qty + qty } : l,
+            l.key === key ? { ...l, qty: Math.min(lineLimit(l), l.qty + qty) } : l,
           );
         }
         const next: CartLine = {
@@ -72,11 +74,18 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           variantLabel: variant?.label,
           price: variant?.price ?? product.price,
           mrp: variant?.mrp ?? product.mrp,
+          maxQty: product.stock && product.stock > 0 ? product.stock : undefined,
           qty,
         };
+        next.qty = Math.min(lineLimit(next), qty);
         return [...prev, next];
       });
       setIsOpen(true);
+      track({
+        name: "add_to_cart",
+        slug: product.slug,
+        value: (variant?.price ?? product.price) * qty,
+      });
     },
     [],
   );
@@ -89,7 +98,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     setCart((prev) =>
       qty <= 0
         ? prev.filter((l) => l.key !== key)
-        : prev.map((l) => (l.key === key ? { ...l, qty } : l)),
+        : prev.map((l) => (l.key === key ? { ...l, qty: Math.min(lineLimit(l), qty) } : l)),
     );
   }, []);
 

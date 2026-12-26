@@ -2,9 +2,9 @@
 import type { ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { ApiError, humanizeError } from "@lux/ui/api";
-import { AlertIcon, ArrowLeftIcon } from "./icons";
+import { AlertIcon, ArrowLeftIcon, ImageIcon } from "./icons";
 import { Button, ButtonLink } from "./button";
-import { cx } from "../../lib";
+import { cx, mediaUrl } from "../../lib";
 
 export function PageHeader({
   title,
@@ -54,6 +54,34 @@ export function BackLink({ to, label }: { to: string; label: string }) {
       <ArrowLeftIcon size={16} />
       {label}
     </a>
+  );
+}
+
+/** Square product photo; decorative (the product name sits beside it), so alt="". */
+export function Thumb({ src, size = "md" }: { src: string | null | undefined; size?: "sm" | "md" | "lg" }) {
+  return (
+    <span
+      className={cx(
+        "relative flex shrink-0 items-center justify-center overflow-hidden rounded-lg bg-cream-dark text-muted",
+        { sm: "size-9", md: "size-10", lg: "size-14" }[size],
+      )}
+    >
+      {src ? <img src={mediaUrl(src)} alt="" loading="lazy" className="absolute inset-0 size-full object-cover" /> : <ImageIcon size={16} />}
+    </span>
+  );
+}
+
+/** "Rosemary Shampoo" or "Rosemary Shampoo + 2 more". */
+export function ItemSummary({ name, image, lines }: { name: string | null; image: string | null; lines: number }) {
+  if (!name) return <span className="text-muted">—</span>;
+  return (
+    <span className="flex min-w-0 items-center gap-3">
+      <Thumb src={image} size="sm" />
+      <span className="min-w-0">
+        <span className="line-clamp-2 leading-snug">{name}</span>
+        {lines > 1 ? <span className="block text-xs text-muted">+ {lines - 1} more</span> : null}
+      </span>
+    </span>
   );
 }
 

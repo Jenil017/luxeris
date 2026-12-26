@@ -1,9 +1,9 @@
 # Luxeris storefront
 
-A full e-commerce storefront for **Luxeris** — skincare, haircare, home care &
-wellness — built with Next.js. Category filtering, a persistent cart, orders
-saved to Postgres, and checkout with **Cashfree** (online payments) plus
-**Cash on Delivery** — designed for India.
+A full e-commerce store for **Luxeris** — skincare, haircare, home care &
+wellness — designed for India (INR, Cash on Delivery + **Cashfree** online
+payments). Storefront, customer accounts, admin panel, order tracking and
+transactional email, all running on **Cloudflare Workers**.
 
 > Product copy, pricing and images are **placeholders**, structured so you can
 > swap in real content easily (see [Customising](#customising)).
@@ -12,226 +12,179 @@ saved to Postgres, and checkout with **Cashfree** (online payments) plus
 
 ## Tech stack
 
-- **Next.js 16** (App Router) + **React 19** + **TypeScript**
-- **Tailwind CSS v4** (CSS-first theme tokens)
-- **Fraunces** + **Hanken Grotesk** type pairing (via `next/font`)
-- **Cashfree** for payments (server order creation + server-side PAID verification)
-- **Neon Postgres + Drizzle ORM** for order persistence
-- **zod** for API input validation
-- Cart state in React Context, persisted to `localStorage`
+pnpm + Turborepo monorepo.
+
+| Path | What | Runs as |
+| --- | --- | --- |
+| `apps/web` | Storefront — **React Router** (framework mode, SSR) + React 19 | Worker `lux-web` |
+| `apps/admin` | Admin panel — **Vite** SPA, React Router + TanStack Query | Static assets on Worker `lux-admin` |
+| `apps/api` | **Hono** API — the only authorization boundary | Worker `lux-api` |
+| `packages/core` | Domain logic, **Drizzle** schema, server-only helpers | — |
+| `packages/ui` | Browser API client, session store, shared React pieces, theme CSS | — |
+
+- **Database:** **Turso** (libSQL / SQLite) via **Drizzle ORM**
+- **Media:** **Cloudflare R2** (bucket `lux-media`) for admin image uploads
+- **Styling:** **Tailwind CSS v4** (`packages/ui/src/theme.css`), Host Grotesk (one family; hierarchy from size and weight), pomegranate-red palette in OKLCH
+- **Motion:** CSS scroll-driven reveals and view transitions; **three.js** seed layer in the home hero (`apps/web/app/components/hero-seeds.tsx`), loaded only on capable devices and skipped for reduced motion
+- **Auth:** bearer JWT access tokens (`jose`) with refresh; no cookies
+- **Validation:** `zod` in the API
+- **Rate limiting:** Workers Rate Limiting bindings (`RL_STRICT`, `RL_STANDARD`)
+- **Payments:** Cashfree (server order creation, PAID re-verification, signed webhook) + COD
+- **Email:** Brevo transactional API
+
+Money is stored as **whole rupees (integers)** everywhere.
 
 ## Getting started
 
+Requires Node and **pnpm 10**.
+
 ```bash
-npm install
-npm run dev
+pnpm install
+pnpm dev
 ```
 
-Open <http://localhost:3000>.
+| App | URL |
+| --- | --- |
+| Storefront | <http://localhost:5173> |
+| Admin | <http://localhost:5174> |
+| API | <http://localhost:8787> (`/health`) |
 
-The store runs out of the box in **demo mode** — checkout simulates a
-successful payment so you can test the entire flow without any keys.
+### Local configuration
 
-### Enable real payments (Cashfree)
+Each app has its own env files (all git-ignored except where noted):
 
-1. Sign up at <https://merchant.cashfree.com/> and get your API keys
-   (Developers → API Keys). Use the **sandbox** keys while testing.
-2. Copy the env template and fill it in:
-   ```bash
-   cp .env.example .env.local
-   ```
-   ```env
-   CASHFREE_APP_ID=your_app_id
-   CASHFREE_SECRET_KEY=your_secret_key
-   CASHFREE_ENV=sandbox        # switch to "production" when live
-   ```
-3. Restart `npm run dev`. Checkout opens the Cashfree payment modal
-   (UPI, cards, net banking, wallets). After payment, the server **re-checks
-   the order status with Cashfree (must be PAID) and re-verifies the amount**
-   before saving the order.
+| File | Holds |
+| --- | --- |
+| `apps/api/.dev.vars` | `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `AUTH_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `SITE_URL`, `WEB_ORIGIN`, `ADMIN_ORIGIN`, `ENVIRONMENT`, `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY`, `BREVO_API_KEY`, `ORDER_EMAIL_FROM`, `ORDER_EMAIL_BCC` |
+| `apps/web/.dev.vars` | `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `ENVIRONMENT` |
+| `apps/web/.env.development` / `.env.production` | `SITE_URL`, `VITE_API_URL`, `VITE_MEDIA_URL` (+ `VITE_CF_BEACON_TOKEN` in production; optional `VITE_IMAGE_RESIZE=1` once Cloudflare Images is on) |
+| `apps/admin/.env.development` / `.env.production` | `VITE_API_URL`, `VITE_STORE_URL`, `VITE_MEDIA_URL` |
+| `packages/core/.env` | `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN` (for `drizzle-kit` + seeding) |
 
-> `CASHFREE_SECRET_KEY` is **server-only** — never sent to the browser.
+`SITE_URL` is inlined into the web app at build time but read at runtime by the
+API — keep the two equal per environment.
 
-### Order confirmation emails (optional — Brevo)
+### Payments (Cashfree)
 
-Set `BREVO_API_KEY`, `ORDER_EMAIL_FROM` (e.g. `Luxeris <orders@yourdomain.com>`),
-and optionally `ORDER_EMAIL_BCC` in `.env.local`. Brevo's free tier is 300
-emails/day. Verify your sender email/domain in Brevo for deliverability. When the
-key is present, a confirmation email is sent after each order (non-blocking);
-without it, this is silently skipped.
+Without `CASHFREE_APP_ID` / `CASHFREE_SECRET_KEY` the store runs in **demo
+mode** outside production: online checkout simulates a paid order so you can
+test the full flow. With keys set, checkout opens the Cashfree modal and the API
+**re-checks the order is PAID and re-verifies the amount** before saving it.
 
-## Database & orders (Neon Postgres + Drizzle)
+Set a webhook in the Cashfree dashboard (Developers → Webhooks, event *Payment
+Success*) pointing at `https://<api-host>/webhooks/cashfree`. It is signed with
+the secret key and records the order even if the customer closes the tab after
+paying. Order creation is idempotent across the webhook and the browser return.
 
-Orders are persisted to **Postgres** (Neon) via **Drizzle ORM**.
+### Order emails (Brevo, optional)
 
-The database holds **products, variants, customers, addresses, and orders**.
+Set `BREVO_API_KEY`, `ORDER_EMAIL_FROM` (e.g. `Luxeris <orders@yourdomain.com>`)
+and optionally `ORDER_EMAIL_BCC`. Without a key, emails are skipped silently.
 
-1. Create a free database at <https://neon.tech> and copy its connection string.
-2. Put it in `.env.local` as `DATABASE_URL=...`.
-3. Create the tables and seed the starter catalog:
-   ```bash
-   npm run db:push    # create/update tables
-   npm run db:seed    # load the 8 starter products (run once)
-   ```
+## Database (Turso + Drizzle)
 
-How it works:
+Schema: `packages/core/src/db/schema.ts`. Tables: `users`, `email_verifications`,
+`password_resets`, `addresses`, `products`, `product_variants`, `orders`,
+`order_items`, `order_events`, `payment_intents`.
 
-- On checkout (COD, Cashfree, or demo), the browser calls **`POST /api/orders`**.
-- That route **recomputes every price from the catalog** (never trusts the
-  client), re-validates the coupon, and for Cashfree **re-checks the payment
-  status (must be PAID) and amount** before saving an `orders` row +
-  `order_items` rows and returning the order reference.
-- View orders at **`/admin/orders?key=YOUR_ADMIN_KEY`** (revenue + order list).
-
-Schema lives in `src/lib/db/schema.ts`; the client is `src/lib/db/index.ts`.
-Run `npm run db:studio` to browse data in Drizzle Studio.
-
-> Not yet wired: inventory decrement on purchase — see next steps below.
-
-## Scripts
-
-| Command           | Description                          |
-| ----------------- | ------------------------------------ |
-| `npm run dev`     | Start the dev server                 |
-| `npm run build`   | Production build                     |
-| `npm run start`   | Serve the production build           |
-| `npm run lint`    | Run ESLint                           |
-| `npm run db:push` | Push the Drizzle schema to Postgres  |
-| `npm run db:seed` | Seed the starter product catalog     |
-| `npm run db:studio` | Open Drizzle Studio (data browser) |
-
-## Project structure
-
+```bash
+pnpm db:push     # apply schema changes to Turso (review first — it touches the live DB)
+pnpm db:seed     # load the starter catalog (fresh DB only)
+pnpm db:studio   # browse data in Drizzle Studio
 ```
-src/
-├─ app/
-│  ├─ page.tsx                 # Homepage (hero, bestsellers, categories, FAQ…)
-│  ├─ shop/                    # Catalog with category filters
-│  ├─ products/[slug]/         # Product detail pages (SSG)
-│  ├─ cart/  checkout/         # Cart + checkout (Cashfree / COD)
-│  ├─ order-confirmation/      # Success page
-│  ├─ admin/orders/            # Admin order list (key-gated)
-│  ├─ about/  contact/  …      # Static + policy pages
-│  └─ api/
-│     ├─ cashfree/order/       # Create Cashfree payment order (demo-safe)
-│     └─ orders/               # Verify payment + save order to Postgres
-├─ components/                 # Header, Footer, CartDrawer, ProductCard, etc.
-└─ lib/
-   ├─ products.ts              # ← all product data
-   ├─ pricing.ts               # Authoritative server-side price calc
-   ├─ cashfree.ts  email.ts    # Payment + email helpers
-   ├─ db/                      # Drizzle schema + client
-   └─ reviews.ts faqs.ts coupons.ts site.ts
-public/products/<slug>/        # Real product photos (one folder per product)
-```
+
+libSQL does not reliably fire `ON DELETE CASCADE` — delete children explicitly
+or soft-delete (products are soft-deleted).
+
+## Scripts (repo root)
+
+| Command | Description |
+| --- | --- |
+| `pnpm dev` | Run web, admin and API together |
+| `pnpm build` | Production build of every app |
+| `pnpm typecheck` | Type-check every package |
+| `pnpm lint` | ESLint every package |
+| `pnpm deploy` | `wrangler deploy` every Worker |
+| `pnpm db:push` / `db:seed` / `db:studio` | Database tasks (see above) |
+
+## API overview
+
+`apps/api/src/routes/`:
+
+- **`auth.ts`** — `/auth/signup`, `/auth/login`, `/auth/admin/login`, `/auth/refresh`, `/auth/logout`, `/auth/forgot-password`, `/auth/reset-password`
+- **`account.ts`** — `/account` profile, checkout prefill, order detail, self-cancel before shipping, addresses, sessions
+- **`checkout.ts`** — `/cashfree/order`, `/orders`, `/track`, `/webhooks/cashfree`
+- **`admin.ts`** — `/admin/stats`, products (CRUD + restore), orders (status + customer status emails, payment, Cashfree refund), customers, `/admin/upload` (R2)
+- **`events.ts`** — `POST /events`: storefront funnel events into `analytics_events`
+
+CORS is split by origin: `/admin/*` answers only `ADMIN_ORIGIN`, storefront
+routes only `WEB_ORIGIN`. Errors never expose internals.
 
 ## Customising
 
-Almost everything you'll edit day-to-day lives in two places:
+- **Products, categories, seed catalog** → `packages/core/src/products.ts`
+  (live catalog is in the DB — edit it in the admin panel)
+- **Product images** → upload in the admin panel (stored in R2), or the starter
+  photos in `apps/web/public/products/<slug>/`
+- **Reviews / FAQs / coupons** → `packages/core/src/{reviews,faqs,coupons}.ts`
+  (reviews start empty; star ratings appear only from real reviews added there)
+- **Site config** (name, domain, WhatsApp, email) → `packages/core/src/site.ts`
+- **Free-shipping threshold** → `FREE_SHIP_THRESHOLD` in `packages/core/src/shipping.ts`
+- **Palette / fonts** → `packages/ui/src/theme.css` (`@theme` tokens)
+- **Storefront pages** → `apps/web/app/routes/` (homepage is `home.tsx`)
+- **Contact** → WhatsApp only (`SITE.whatsapp`); there is no contact form.
 
-- **Products, prices, variants, marketplace links** → `src/lib/products.ts`
-  Each product lists its Amazon/Flipkart URLs (shown as "Also on" badges). The
-  original source listings are documented at the top of the file — **verify the
-  mapping** and adjust prices/copy to your real values.
-- **Product images** → `public/products/<slug>/1.jpg …`
-  These are the **real product photos** pulled from your Flipkart listings
-  (one folder per product, used as a gallery on the product page). Swap in your
-  own higher-res shots by replacing the files — keep the same paths, or update
-  the `image` / `gallery` fields in `products.ts`. JPG/PNG/WebP are optimised by
-  `next/image`.
+## Admin panel
 
-Content lives in dedicated files so you don't have to touch components:
+Sign in on the admin app with `ADMIN_EMAIL` / `ADMIN_PASSWORD`. It runs on its
+own origin so a storefront XSS can never read admin tokens.
 
-- **Reviews** → `src/lib/reviews.ts` (per product + homepage testimonials)
-- **FAQs** → `src/lib/faqs.ts` (general + per-category)
-- **Coupon codes** → `src/lib/coupons.ts` (e.g. `WELCOME10`, `FREESHIP`)
-- **Site config** → `src/lib/site.ts` (domain, WhatsApp number, email) — used by
-  the floating WhatsApp button, SEO metadata and JSON-LD.
+- **Dashboard** — revenue, counts, recent orders, low stock
+- **Products** — create / edit / soft-delete / restore, variants, image upload
+- **Orders** — move through **Confirmed → Packed → Shipped → Out for Delivery →
+  Delivered** (or Cancelled) with courier, tracking number and note; each change
+  becomes a timeline event the customer sees
+- **Customers** — registered customers with order counts and total spent
 
-Other quick edits:
+## Customer features
 
-- **Brand palette / fonts** → `src/app/globals.css` (`@theme` tokens) and
-  `src/app/layout.tsx` (fonts). Palette is white/cream/green with pomegranate as
-  a minor accent.
-- **Free-shipping threshold** → search for `FREE_SHIP_THRESHOLD`.
-- **Stock levels** → `stock` field per product in `products.ts` (drives the
-  In-stock / "Only N left" / Out-of-stock states).
-- **Before/After section** → `src/app/page.tsx` (placeholder tiles ready for your
-  real before/after photos).
-- **Contact form** → `src/components/contact-form.tsx` currently shows a success
-  message only; wire it to an email service or API route before launch.
+Sign up / log in, password reset, saved addresses, order history, session
+management, and **Track Order** (`/track-order`, order number + email for
+guests). Guest checkout works without an account. The storefront is an
+installable PWA with an offline page.
 
-## Admin dashboard
+## Deploy (Cloudflare)
 
-Sign in at **`/admin/login`** with `ADMIN_EMAIL` / `ADMIN_PASSWORD` (from
-`.env.local`). The dashboard (`/admin`) lets you:
+1. Set secrets for each Worker with `wrangler secret put <NAME>`:
+   - `lux-api`: `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`, `AUTH_SECRET`,
+     `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY`,
+     `BREVO_API_KEY`, `ORDER_EMAIL_FROM`, `ORDER_EMAIL_BCC`
+   - `lux-web`: `TURSO_DATABASE_URL`, `TURSO_AUTH_TOKEN`
+2. Check the `vars` in `apps/api/wrangler.jsonc` (`SITE_URL`, `WEB_ORIGIN`,
+   `ADMIN_ORIGIN`, `R2_PUBLIC_URL`, `CASHFREE_ENV`) and the `.env.production`
+   files in `apps/web` and `apps/admin`.
+3. `pnpm deploy` from the repo root.
 
-- **Dashboard** — revenue, order/product/customer counts, recent orders, low stock.
-- **Products** — create / edit / delete products (price, stock, images, variants,
-  description, etc.). Changes go live immediately (the storefront reads the DB).
-- **Orders** — view every order and update its status (packed / shipped / …).
-- **Customers** — registered customers with order counts & total spent.
-
-Auth uses a signed session cookie (`AUTH_SECRET`). Login is guarded by middleware.
-
-## Order tracking
-
-Orders use a simple **sequential order number** (e.g. `#1024`) — no random codes.
-
-- **Customers** track at **`/track-order`** (enter order number + email; logged-in
-  customers see their own orders automatically, and from the account page).
-- **Admins** open an order at **`/admin/orders/<id>`** and move it through
-  **Confirmed → Packed → Shipped → Out for Delivery → Delivered** (or Cancelled),
-  optionally adding a **courier + tracking number + note**. Each change is recorded
-  as a timeline event the customer sees on the tracking page.
-
-## Customer accounts
-
-Customers can **sign up / log in** (`/signup`, `/login`) and visit **`/account`**
-to manage saved addresses and view order history. Checkout pre-fills from their
-default address, and orders placed while logged in are linked to the account.
-Guest checkout still works without an account.
-
-## Deploy to Vercel
-
-1. Push this folder to a Git repo (GitHub/GitLab/Bitbucket).
-2. Import the repo at <https://vercel.com/new>.
-3. Add the environment variables in the Vercel project settings:
-   `DATABASE_URL`, `AUTH_SECRET`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`,
-   `CASHFREE_APP_ID`, `CASHFREE_SECRET_KEY`, `CASHFREE_ENV`, and (optional)
-   `RESEND_API_KEY` / `ORDER_EMAIL_FROM`.
-4. Deploy. Next.js is detected automatically — no extra config needed.
-
-## What's included
-
-Homepage (hero, bestsellers, categories, before/after, testimonials, benefits,
-FAQ) · Shop with category filters · Product pages with image gallery, variants,
-stock status, reviews, FAQ, related products & JSON-LD · Cart + slide-in drawer ·
-Checkout with **Cashfree** + COD + coupon codes · **Orders saved to Postgres** ·
-Admin orders dashboard · Order confirmation + email · Track Order · About ·
-Contact · Shipping / Returns / Privacy / Terms · WhatsApp button · sitemap/robots.
+Schema changes are **not** applied on deploy — run `pnpm db:push` separately.
 
 ## Before you go live — checklist
 
-- [ ] Set your domain, WhatsApp number & email in `src/lib/site.ts`
-- [ ] Replace placeholder prices & product copy in `src/lib/products.ts`
-- [ ] Swap in your own product photos under `public/products/<slug>/`
-- [ ] Add real before/after photos on the homepage
-- [ ] Replace placeholder reviews in `src/lib/reviews.ts` with real ones
-- [ ] Review & finalise legal text (Shipping/Returns/Privacy/Terms)
-- [ ] Add real Cashfree **production** keys + set `CASHFREE_ENV=production`
-- [ ] Rotate the Neon `DATABASE_URL` and set a strong `ADMIN_KEY`
-- [ ] (Optional) add `RESEND_API_KEY` + verified domain for order emails
-- [ ] Update coupon codes in `src/lib/coupons.ts`
-- [ ] Wire the contact form to a real inbox/service
+- [ ] Set domain, WhatsApp number & email in `packages/core/src/site.ts`
+- [ ] Point `SITE_URL` / origins / `VITE_*` URLs at the real domains
+- [ ] Replace placeholder prices, copy and photos (admin panel)
+- [ ] Add real customer reviews to `packages/core/src/reviews.ts` (never invented ones)
+- [ ] Add legal business name, address and grievance officer (E-Commerce Rules 2020)
+- [ ] Fix MRPs to match the packs, and remove unearned "Bestseller" badges (admin panel)
+- [ ] Review & finalise legal text (Shipping / Returns / Privacy / Terms)
+- [ ] Cashfree **production** keys + `CASHFREE_ENV=production` + webhook URL
+- [ ] Rotate `TURSO_AUTH_TOKEN`, `AUTH_SECRET`, Brevo key; set a strong `ADMIN_PASSWORD`
+- [ ] Verify a sending domain in Brevo for `ORDER_EMAIL_FROM`
+- [ ] Update coupon codes in `packages/core/src/coupons.ts`
+- [ ] Run `pnpm db:push` (creates `analytics_events`)
+- [ ] Test paid order → cancel → "Refund via Cashfree" in the Cashfree sandbox
 
-## Notes & next steps
+## Known gaps
 
-This storefront handles browsing, cart and payment capture. For a complete
-operation you'll likely want to add:
-
-- **Order persistence** — save orders (and the verified payment id) to a
-  database in the `verify` route, then send a confirmation email.
-- **Inventory / stock** — currently every product is always purchasable.
-- **Auth & order history** — optional customer accounts.
-- **Analytics** — e.g. Vercel Analytics or GA4.
+- Stock is taken when an order is placed and returned on cancel; set real counts in admin.
+- Single admin account (no multi-user roles).
+- Cart is per-device (`localStorage`), not synced to the account.

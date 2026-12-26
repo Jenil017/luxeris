@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "@lux/ui/api";
 import { formatINR } from "@lux/core/format";
 import { orderNumber } from "@lux/core/orders";
-import { ErrorState, PageHeader, Panel, Skeleton } from "../components/ui/page";
+import { ErrorState, PageHeader, Panel, Skeleton, Thumb } from "../components/ui/page";
 import { METHOD_LABEL, PaymentBadge } from "../components/ui/status-badge";
 import { ArrowRightIcon } from "@lux/ui/icons";
 import { cx, isoDay, qk, shortDate } from "../lib";
@@ -23,11 +23,11 @@ const TILES: {
 }[] = [
   { key: "toPack", label: "To pack", hint: "Confirmed, not packed yet", href: () => "/orders?status=confirmed", alert: true },
   { key: "inTransit", label: "In transit", hint: "Shipped or out for delivery", href: () => "/orders?status=shipped,out_for_delivery" },
-  { key: "codPending", label: "COD to collect", hint: "COD orders awaiting cash, excluding cancelled", href: () => "/orders?method=cod&payment=pending&status=confirmed,packed,shipped,out_for_delivery,delivered" },
-  { key: "lowStock", label: "Low stock", hint: "Live products with 1–9 left", href: () => "/products?stock=low", alert: true },
-  { key: "outOfStock", label: "Out of stock", hint: "Live products customers can't buy", href: () => "/products?stock=out", alert: true },
-  { key: "newCustomers30d", label: "New customers", hint: "Accounts created in the last 30 days", href: (s) => `/customers?from=${s}` },
-  { key: "revenue30d", label: "Revenue, last 30 days", hint: "Online payments plus COD cash marked received", href: (s) => `/orders?payment=paid&from=${s}`, money: true, wide: true },
+  { key: "codPending", label: "COD to collect", hint: "Cash on delivery not collected yet", href: () => "/orders?method=cod&payment=pending&status=confirmed,packed,shipped,out_for_delivery,delivered" },
+  { key: "lowStock", label: "Low stock", hint: "On sale, fewer than 10 left", href: () => "/products?stock=low", alert: true },
+  { key: "outOfStock", label: "Out of stock", hint: "On sale but sold out: customers can't buy", href: () => "/products?stock=out", alert: true },
+  { key: "newCustomers30d", label: "New customers", hint: "Signed up in the last 30 days", href: (s) => `/customers?from=${s}` },
+  { key: "revenue30d", label: "Revenue, last 30 days", hint: "Money received: online payments plus COD cash collected", href: (s) => `/orders?payment=paid&from=${s}`, money: true, wide: true },
 ];
 
 const today = new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
@@ -95,7 +95,7 @@ export default function Dashboard() {
               title="Orders to pack"
               action={
                 <Link to="/orders?status=confirmed" className="inline-flex min-h-11 items-center gap-1 text-sm text-primary hover:underline md:min-h-0">
-                  All <ArrowRightIcon size={14} />
+                  View all <ArrowRightIcon size={14} />
                 </Link>
               }
             >
@@ -108,9 +108,14 @@ export default function Dashboard() {
                   {data.toPack.map((o) => (
                     <li key={o.id}>
                       <Link to={`/orders/${o.id}`} className={rowLink}>
+                        <Thumb src={o.firstItemImage} />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-medium">
                             <span className="font-mono">#{orderNumber(o.id)}</span> · {o.customerName}
+                          </span>
+                          <span className="block truncate text-sm text-ink/80">
+                            {o.firstItemName ?? "—"}
+                            {o.lineCount > 1 ? ` + ${o.lineCount - 1} more` : ""}
                           </span>
                           <span className="block text-xs text-muted">
                             Placed {shortDate(o.createdAt)} · {METHOD_LABEL[o.paymentMethod] ?? o.paymentMethod}
@@ -118,7 +123,7 @@ export default function Dashboard() {
                         </span>
                         <span className="flex shrink-0 flex-col items-end gap-1">
                           <span className="text-sm font-medium tabular-nums">{formatINR(o.total)}</span>
-                          <PaymentBadge status={o.paymentStatus} />
+                          <PaymentBadge status={o.paymentStatus} method={o.paymentMethod} />
                         </span>
                       </Link>
                     </li>
@@ -131,14 +136,14 @@ export default function Dashboard() {
               title="Low stock"
               action={
                 <Link to="/products?stock=low" className="inline-flex min-h-11 items-center gap-1 text-sm text-primary hover:underline md:min-h-0">
-                  All <ArrowRightIcon size={14} />
+                  View all <ArrowRightIcon size={14} />
                 </Link>
               }
             >
               {!data ? (
                 <ListSkeleton />
               ) : data.lowStock.length === 0 ? (
-                <p className="px-4 py-8 text-center text-sm text-muted sm:px-5">Every live product has 10 or more in stock.</p>
+                <p className="px-4 py-8 text-center text-sm text-muted sm:px-5">Every product on sale has 10 or more in stock.</p>
               ) : (
                 <ul className="divide-y divide-line">
                   {data.lowStock.map((p) => (

@@ -5,6 +5,8 @@ import { auth } from "./routes/auth";
 import { account } from "./routes/account";
 import { checkout } from "./routes/checkout";
 import { admin } from "./routes/admin";
+import { events } from "./routes/events";
+import { adminShipping, shipping } from "./routes/shipping";
 import type { AppEnv, Ctx } from "./lib";
 
 // Admin endpoints answer only the admin app's origin; storefront endpoints only
@@ -42,7 +44,10 @@ const app = new Hono<AppEnv>()
   .route("/auth", auth)
   .route("/account", account)
   .route("/admin", admin)
+  .route("/admin", adminShipping)
   .route("/", checkout)
+  .route("/", events)
+  .route("/", shipping)
   .notFound((c) => c.json({ error: "Not found" }, 404))
   .onError((err, c) => {
     // Never expose internals; log for `wrangler tail`.

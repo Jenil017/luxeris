@@ -7,12 +7,12 @@ export interface Faq {
 
 export const GENERAL_FAQS: Faq[] = [
   {
-    q: "Do you make these products yourselves?",
-    a: "No — Luxeris is a curated store. We handpick and resell products we've tried and trust, rather than manufacturing them ourselves. Everything ships sealed in its original packaging.",
+    q: "Is Luxeris your own brand?",
+    a: "Yes. Luxeris is our own label from Bhavnagar, Gujarat, and this website is where we sell directly to you. Every product ships sealed, with the batch number and manufacturer details printed on the pack.",
   },
   {
     q: "Do you ship across India?",
-    a: "Yes — we ship nationwide. Shipping is free on orders of ₹600 and above; a flat ₹50 applies below that. Orders are usually delivered within 3–7 business days.",
+    a: "Yes, anywhere in India. Delivery is free on orders of ₹600 and above, and a flat ₹50 below that. Orders usually arrive within 3–7 business days.",
   },
   {
     q: "Is Cash on Delivery available?",
@@ -28,7 +28,7 @@ export const GENERAL_FAQS: Faq[] = [
   },
   {
     q: "How can I track my order?",
-    a: "You can track your order any time from your account. We'll also keep you posted as it ships — and you can message us on WhatsApp for an update whenever you like.",
+    a: "Open Track an order and enter your order number and email, or see it in your account if you're signed in. You can also message us on WhatsApp for an update.",
   },
 ];
 
@@ -40,7 +40,7 @@ export const CATEGORY_FAQS: Record<CategoryId, Faq[]> = {
     },
     {
       q: "Is it suitable for sensitive skin?",
-      a: "Retinol-with-bakuchiol formulas tend to renew skin with less irritation, so they suit most skin types. If your skin is very sensitive, patch test first and ease in slowly.",
+      a: "Patch test first: apply a little behind your ear or on your inner arm and wait 24 hours. If your skin is very sensitive, start with 2 nights a week and build up slowly.",
     },
     {
       q: "Do I need sunscreen?",
@@ -54,7 +54,7 @@ export const CATEGORY_FAQS: Record<CategoryId, Faq[]> = {
     },
     {
       q: "When will I see results?",
-      a: "Hair care is gradual — most people notice less shedding and fuller-feeling hair within 6–8 weeks of consistent use.",
+      a: "Hair care is gradual. Give it at least 6–8 weeks of regular use before you judge it; results vary from person to person.",
     },
     {
       q: "Is it gentle for daily use?",
@@ -68,7 +68,7 @@ export const CATEGORY_FAQS: Record<CategoryId, Faq[]> = {
     },
     {
       q: "Are they safe for pipes and septic tanks?",
-      a: "Yes, they're formulated for regular use in standard plumbing and septic systems.",
+      a: "Use them only as directed on the pack. If your plumbing is old or you have a septic tank, check the pack instructions before first use.",
     },
     {
       q: "How often should I use them?",

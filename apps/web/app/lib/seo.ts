@@ -6,12 +6,13 @@ import { CATEGORIES } from "@lux/core/products";
 import { shippingFor } from "@lux/core/shipping";
 import type { Product } from "@lux/core/types";
 import type { Faq } from "@lux/core/faqs";
+import type { ReviewSummary } from "@lux/core/reviews";
 
 const ORG_ID = `${SITE.url}/#organization`;
 const WEBSITE_ID = `${SITE.url}/#website`;
 
 const BRAND_DESCRIPTION =
-  "Luxeris is a curated store for skincare, haircare and home care — a handpicked edit of genuine products, shipped across India with Cash on Delivery.";
+  "Luxeris is a skincare, haircare and home care label from Bhavnagar, Gujarat, sold directly across India with Cash on Delivery.";
 
 /** The brand entity. Referenced by @id from WebSite and every Product offer. */
 export function organizationLd() {
@@ -21,7 +22,7 @@ export function organizationLd() {
     "@id": ORG_ID,
     name: SITE.name,
     url: SITE.url,
-    logo: `${SITE.url}/icon.svg`,
+    logo: `${SITE.url}/icon-512.png`, // Google wants a raster logo
     image: `${SITE.url}/opengraph-image`,
     description: BRAND_DESCRIPTION,
     areaServed: { "@type": "Country", name: "India" },
@@ -58,7 +59,7 @@ export function websiteLd() {
 }
 
 /** Full Product schema with offer, seller and (only when present) ratings. */
-export function productLd(product: Product) {
+export function productLd(product: Product, reviews: ReviewSummary | null) {
   const url = `${SITE.url}/products/${product.slug}`;
   const images = (
     product.gallery?.length ? product.gallery : [product.image]
@@ -131,12 +132,12 @@ export function productLd(product: Product) {
     },
   };
 
-  // Only emit ratings we actually have — a 0-count aggregateRating is invalid.
-  if (product.reviewCount > 0 && product.rating > 0) {
+  // Only real reviews (packages/core/src/reviews.ts) — never the seeded columns.
+  if (reviews) {
     ld.aggregateRating = {
       "@type": "AggregateRating",
-      ratingValue: product.rating,
-      reviewCount: product.reviewCount,
+      ratingValue: reviews.average,
+      reviewCount: reviews.count,
       bestRating: 5,
       worstRating: 1,
     };

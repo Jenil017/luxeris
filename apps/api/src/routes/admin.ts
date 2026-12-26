@@ -2,12 +2,16 @@ import { Hono } from "hono";
 import { and, asc, desc, eq, exists, gt, gte, inArray, isNotNull, isNull, like, lt, lte, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@lux/core/db";
 import { products, productVariants, orders, orderItems, orderEvents, users } from "@lux/core/db/schema";
-import { ALL_STATUSES, STATUS_LABEL } from "@lux/core/orders";
+import { ALL_STATUSES, STATUS_LABEL, nextStatuses } from "@lux/core/orders";
+import { returnStock } from "@lux/core/stock";
+import { sendOrderStatusEmail } from "@lux/core/email";
+import { cashfreeConfigured, refundCashfreeOrder } from "@lux/core/cashfree";
+import { cancelShipOrder, ShiprocketError } from "@lux/core/shiprocket";
 import { CATEGORIES } from "@lux/core/products";
 import type { CategoryId } from "@lux/core/types";
 import { auditStatement } from "@lux/core/audit";
 import {
-  clientIp,
+  actorMeta,
   dateParam,
   field,
   intParam,
@@ -33,7 +37,9 @@ const IMAGE_TYPES: Record<string, string> = {
   "image/gif": "gif",
 };
 const CATEGORY_IDS = Object.keys(CATEGORIES) as CategoryId[];
-const PAYMENT_STATUSES = ["paid", "pending"] as const;
+const PAYMENT_STATUSES = ["paid", "pending", "refunded"] as const;
+// Hard cap on one CSV export; narrow the filters (e.g. a date range) beyond it.
+const EXPORT_LIMIT = 5000;
 const PAYMENT_METHODS = ["cod", "cashfree"] as const;
 
 type FormValue = ReturnType<FormData["get"]>;
@@ -75,7 +81,15 @@ const parseVariants = (v: FormValue) =>
 const OUTER_USER_ID = sql.raw(`"users"."id"`);
 const OUTER_ORDER_ID = sql.raw(`"orders"."id"`);
 
-const actorMeta = (c: Ctx) => ({ actor: "admin", ip: clientIp(c), userAgent: c.req.header("user-agent") });
+// What an order is, at a glance: its first line (name + current product image)
+// and how many lines it has. Raw, fully qualified names: order_items and
+// products both have "name" and "slug", and the template would render them bare.
+const firstItem = {
+  firstItemName: sql<string | null>`(select "order_items"."name" from "order_items" where "order_items"."order_id" = ${OUTER_ORDER_ID} order by "order_items"."id" limit 1)`,
+  firstItemImage: sql<string | null>`(select "products"."image" from "order_items" join "products" on "products"."slug" = "order_items"."slug" where "order_items"."order_id" = ${OUTER_ORDER_ID} order by "order_items"."id" limit 1)`,
+  lineCount: sql<number>`(select count(*) from "order_items" where "order_items"."order_id" = ${OUTER_ORDER_ID})`,
+};
+
 
 /* ---------------------------- WHERE builders ---------------------------- */
 
@@ -187,6 +201,7 @@ export const admin = new Hono<AppEnv>()
           paymentMethod: orders.paymentMethod,
           paymentStatus: orders.paymentStatus,
           createdAt: orders.createdAt,
+          ...firstItem,
         })
         .from(orders)
         .where(eq(orders.status, "confirmed"))
@@ -252,6 +267,7 @@ export const admin = new Hono<AppEnv>()
     const rating = Number(form.get("rating"));
     const reviewCount = Number(form.get("reviewCount"));
     const stock = Number(form.get("stock"));
+    const weightGrams = Number(form.get("weightGrams"));
     const category = field(form, "category") || "skincare";
 
     const errors: Record<string, string> = {};
@@ -263,6 +279,7 @@ export const admin = new Hono<AppEnv>()
     if (!Number.isInteger(mrp) || mrp < 0) errors.mrp = "MRP must be a whole number of rupees, 0 or more.";
     if (!errors.price && !errors.mrp && mrp < price) errors.mrp = "MRP can't be lower than the selling price.";
     if (!Number.isInteger(stock) || stock < 0) errors.stock = "Stock must be a whole number, 0 or more.";
+    if (!Number.isInteger(weightGrams) || weightGrams < 10 || weightGrams > 20_000) errors.weightGrams = "Weight must be a whole number of grams, 10 to 20000.";
     if (!Number.isFinite(rating) || rating < 0 || rating > 5) errors.rating = "Rating must be between 0 and 5.";
     if (!Number.isInteger(reviewCount) || reviewCount < 0) errors.reviewCount = "Review count must be 0 or more.";
     if (Object.keys(errors).length) return c.json({ error: "Please fix the highlighted fields.", errors }, 400);
@@ -282,6 +299,7 @@ export const admin = new Hono<AppEnv>()
       rating,
       reviewCount,
       stock,
+      weightGrams,
       image: field(form, "image"),
       gallery: lines(form.get("gallery")),
       badges: csv(form.get("badges")),
@@ -369,6 +387,7 @@ export const admin = new Hono<AppEnv>()
           total: orders.total,
           createdAt: orders.createdAt,
           itemCount: sql<number>`(select coalesce(sum(${orderItems.qty}), 0) from ${orderItems} where ${orderItems.orderId} = ${OUTER_ORDER_ID})`,
+          ...firstItem,
         })
         .from(orders)
         .where(and(where, cursor != null ? lt(orders.id, cursor) : undefined))
@@ -379,11 +398,60 @@ export const admin = new Hono<AppEnv>()
     return c.json({ ...page(rows), total });
   })
 
+  // Every order matching the list's filters, flat, for a CSV export (built in
+  // the browser so the download rides the normal authenticated client).
+  .get("/orders/export", async (c) => {
+    const rows = await db
+      .select({
+        id: orders.id,
+        createdAt: orders.createdAt,
+        customerName: orders.customerName,
+        email: orders.email,
+        phone: orders.phone,
+        address: orders.address,
+        city: orders.city,
+        state: orders.state,
+        pincode: orders.pincode,
+        status: orders.status,
+        paymentMethod: orders.paymentMethod,
+        paymentStatus: orders.paymentStatus,
+        subtotal: orders.subtotal,
+        discount: orders.discount,
+        couponCode: orders.couponCode,
+        shipping: orders.shipping,
+        total: orders.total,
+        courier: orders.courier,
+        trackingNumber: orders.trackingNumber,
+        gatewayPaymentId: orders.gatewayPaymentId,
+        items: sql<string>`(select group_concat(${orderItems.name} || coalesce(' (' || ${orderItems.variantLabel} || ')', '') || ' x' || ${orderItems.qty}, '; ') from ${orderItems} where ${orderItems.orderId} = ${OUTER_ORDER_ID})`,
+      })
+      .from(orders)
+      .where(ordersWhere(c))
+      .orderBy(desc(orders.id))
+      .limit(EXPORT_LIMIT + 1);
+    const truncated = rows.length > EXPORT_LIMIT;
+    return c.json({ rows: truncated ? rows.slice(0, EXPORT_LIMIT) : rows, truncated });
+  })
+
   .get("/orders/:id", async (c) => {
     const id = Number(c.req.param("id"));
     const [[order], items, events] = await db.batch([
       db.select().from(orders).where(eq(orders.id, id)).limit(1),
-      db.select().from(orderItems).where(eq(orderItems.orderId, id)),
+      // Image from the live product row (snapshots don't keep one); null if it was hard-deleted.
+      db
+        .select({
+          id: orderItems.id,
+          slug: orderItems.slug,
+          name: orderItems.name,
+          variantLabel: orderItems.variantLabel,
+          price: orderItems.price,
+          qty: orderItems.qty,
+          image: products.image,
+        })
+        .from(orderItems)
+        .leftJoin(products, eq(products.slug, orderItems.slug))
+        .where(eq(orderItems.orderId, id))
+        .orderBy(asc(orderItems.id)),
       db.select().from(orderEvents).where(eq(orderEvents.orderId, id)).orderBy(asc(orderEvents.createdAt)),
     ]);
     if (!order) return c.json({ error: "We couldn't find this order." }, 404);
@@ -400,36 +468,89 @@ export const admin = new Hono<AppEnv>()
     const trackingNumber = field(form, "trackingNumber").slice(0, 120) || null;
 
     const [o] = await db
-      .select({ status: orders.status, courier: orders.courier, trackingNumber: orders.trackingNumber })
+      .select({
+        status: orders.status,
+        courier: orders.courier,
+        trackingNumber: orders.trackingNumber,
+        email: orders.email,
+        customerName: orders.customerName,
+        shipOrderId: orders.shipOrderId,
+      })
       .from(orders)
       .where(eq(orders.id, id))
       .limit(1);
     if (!o) return c.json({ error: "We couldn't find this order." }, 404);
 
-    // Status, timeline event and audit record commit together.
+    // Same status = edit courier / tracking only; a timeline entry only if there's a note.
+    const moving = status !== o.status;
+    if (moving && !nextStatuses(o.status).includes(status)) {
+      return c.json(
+        {
+          error:
+            o.status === "cancelled" || o.status === "delivered"
+              ? `This order is ${STATUS_LABEL[o.status]?.toLowerCase()}, so its status can't change.`
+              : `An order can't go from ${STATUS_LABEL[o.status] ?? o.status} back to ${STATUS_LABEL[status] ?? status}.`,
+        },
+        409,
+      );
+    }
+    if (o.status === "cancelled") return c.json({ error: "This order is cancelled, so it can't be changed." }, 409);
+    const cancelling = moving && status === "cancelled";
+    // Booked on Shiprocket: cancel there first, or the courier still collects the parcel.
+    if (cancelling && o.shipOrderId) {
+      try {
+        await cancelShipOrder(o.shipOrderId);
+      } catch (err) {
+        if (!(err instanceof ShiprocketError)) throw err;
+        return c.json({ error: err.message }, 502);
+      }
+    }
+    const items = cancelling
+      ? await db.select({ slug: orderItems.slug, qty: orderItems.qty }).from(orderItems).where(eq(orderItems.orderId, id))
+      : [];
+
+    // Status, timeline event, restock and audit record commit together.
     await db.batch([
       db.update(orders).set({ status, courier, trackingNumber }).where(eq(orders.id, id)),
-      db.insert(orderEvents).values({ orderId: id, status, note }),
+      ...(moving || note ? [db.insert(orderEvents).values({ orderId: id, status, note })] : []),
+      ...returnStock(items),
       auditStatement({
         ...actorMeta(c),
         action: "order_status",
         entityType: "order",
         entityId: id,
-        summary: `Order #${1000 + id}: ${STATUS_LABEL[o.status] ?? o.status} → ${STATUS_LABEL[status] ?? status}`,
-        before: o,
+        summary: moving
+          ? `Order #${1000 + id}: ${STATUS_LABEL[o.status] ?? o.status} → ${STATUS_LABEL[status] ?? status}${cancelling ? " (items restocked)" : ""}`
+          : `Order #${1000 + id}: delivery details updated`,
+        before: { status: o.status, courier: o.courier, trackingNumber: o.trackingNumber },
         after: { status, courier, trackingNumber, note },
       }),
     ]);
+    // Shipped / out for delivery / delivered: tell the customer (no-op otherwise).
+    if (moving) {
+      c.executionCtx.waitUntil(
+        sendOrderStatusEmail({
+          orderNo: String(1000 + id),
+          email: o.email,
+          customerName: o.customerName,
+          status,
+          courier,
+          trackingNumber,
+        }),
+      );
+    }
     return c.json({ ok: true });
   })
 
-  // Record cash collected for a COD order (or undo a mistaken mark). Online
-  // payments are only ever marked paid by the verified Cashfree flow, never by hand.
+  // Record cash collected for a COD order (or undo a mistaken mark), and record
+  // a refund made for a cancelled, paid order. Online payments are only ever
+  // marked paid by the verified Cashfree flow, never by hand; the refund itself
+  // is issued in Cashfree (or by hand for COD cash) — this only records it.
   .post("/orders/:id/payment", async (c) => {
     const id = Number(c.req.param("id"));
     const form = await c.req.formData();
-    const paymentStatus = field(form, "paymentStatus");
-    if (paymentStatus !== "paid" && paymentStatus !== "pending") return c.json({ error: "Pick a valid payment status." }, 400);
+    const paymentStatus = PAYMENT_STATUSES.find((v) => v === field(form, "paymentStatus"));
+    if (!paymentStatus) return c.json({ error: "Pick a valid payment status." }, 400);
 
     const [o] = await db
       .select({ status: orders.status, paymentMethod: orders.paymentMethod, paymentStatus: orders.paymentStatus })
@@ -437,11 +558,17 @@ export const admin = new Hono<AppEnv>()
       .where(eq(orders.id, id))
       .limit(1);
     if (!o) return c.json({ error: "We couldn't find this order." }, 404);
-    if (o.paymentMethod !== "cod")
-      return c.json({ error: "Only Cash on Delivery orders can be marked paid by hand. Online payments update automatically." }, 400);
-    if (o.status === "cancelled" && paymentStatus === "paid")
-      return c.json({ error: "This order is cancelled, so it can't be marked paid." }, 400);
     if (o.paymentStatus === paymentStatus) return c.json({ ok: true });
+    if (paymentStatus === "refunded") {
+      if (o.status !== "cancelled" || o.paymentStatus !== "paid")
+        return c.json({ error: "Only a cancelled order that was paid can be marked refunded." }, 409);
+    } else {
+      if (o.paymentMethod !== "cod")
+        return c.json({ error: "Only Cash on Delivery orders can be marked paid by hand. Online payments update automatically." }, 400);
+      if (o.status === "cancelled")
+        return c.json({ error: "This order is cancelled, so its payment can only be marked refunded." }, 409);
+      if (o.paymentStatus === "refunded") return c.json({ error: "This order has been refunded." }, 409);
+    }
 
     await db.batch([
       db.update(orders).set({ paymentStatus }).where(eq(orders.id, id)),
@@ -450,12 +577,58 @@ export const admin = new Hono<AppEnv>()
         action: "order_payment",
         entityType: "order",
         entityId: id,
-        summary: `Order #${1000 + id}: COD ${paymentStatus === "paid" ? "cash received" : "marked unpaid"}`,
+        summary: `Order #${1000 + id}: ${paymentStatus === "refunded" ? "refund recorded" : paymentStatus === "paid" ? "COD cash received" : "COD marked unpaid"}`,
         before: { paymentStatus: o.paymentStatus },
         after: { paymentStatus },
       }),
     ]);
     return c.json({ ok: true });
+  })
+
+  // Refund a cancelled, paid online order through Cashfree (full amount), then
+  // record it. Money moves here, so every precondition is re-checked server-side.
+  .post("/orders/:id/refund", async (c) => {
+    const id = Number(c.req.param("id"));
+    if (!cashfreeConfigured()) return c.json({ error: "Cashfree isn't configured on this server." }, 503);
+    const [o] = await db
+      .select({
+        status: orders.status,
+        paymentMethod: orders.paymentMethod,
+        paymentStatus: orders.paymentStatus,
+        gatewayOrderId: orders.gatewayOrderId,
+        total: orders.total,
+      })
+      .from(orders)
+      .where(eq(orders.id, id))
+      .limit(1);
+    if (!o) return c.json({ error: "We couldn't find this order." }, 404);
+    if (o.paymentStatus === "refunded") return c.json({ ok: true });
+    if (o.status !== "cancelled" || o.paymentStatus !== "paid" || o.paymentMethod !== "cashfree" || !o.gatewayOrderId)
+      return c.json({ error: "Only a cancelled order paid online can be refunded through Cashfree." }, 409);
+
+    const refund = await refundCashfreeOrder(o.gatewayOrderId, o.total);
+    if (!refund.ok) {
+      console.error("Cashfree refund failed", { orderId: id, detail: refund.detail });
+      return c.json({ error: "Cashfree didn't accept the refund. Check the Cashfree dashboard, then try again." }, 502);
+    }
+    if (refund.status === "CANCELLED")
+      return c.json({ error: "Cashfree cancelled this refund. Check the Cashfree dashboard." }, 502);
+
+    // ponytail: PENDING / ONHOLD are recorded as refunded; Cashfree settles them
+    // later. Add a refund webhook if a pending refund ever fails in practice.
+    await db.batch([
+      db.update(orders).set({ paymentStatus: "refunded" }).where(eq(orders.id, id)),
+      auditStatement({
+        ...actorMeta(c),
+        action: "order_refund",
+        entityType: "order",
+        entityId: id,
+        summary: `Order #${1000 + id}: refunded ${o.total} INR via Cashfree (${refund.status}, refund ${refund.cfRefundId})`,
+        before: { paymentStatus: o.paymentStatus },
+        after: { paymentStatus: "refunded", cfRefundId: refund.cfRefundId, refundStatus: refund.status },
+      }),
+    ]);
+    return c.json({ ok: true, refundStatus: refund.status });
   })
 
   .get("/customers", async (c) => {

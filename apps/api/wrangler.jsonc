@@ -14,7 +14,11 @@
     "WEB_ORIGIN": "https://lux-web.jpmsarvaiya645.workers.dev",
     "ADMIN_ORIGIN": "https://lux-admin.jpmsarvaiya645.workers.dev",
     "R2_PUBLIC_URL": "https://pub-f7c6ada6715743afa3059bd6a40bbc81.r2.dev",
-    "CASHFREE_ENV": "sandbox"
+    "CASHFREE_ENV": "sandbox",
+    // Shiprocket pickup address nickname (Settings → Pickup Addresses) and its pincode.
+    // Empty = courier booking off; orders are shipped by hand as before.
+    "SHIPROCKET_PICKUP_LOCATION": "",
+    "SHIPROCKET_PICKUP_PINCODE": ""
   },
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "lux-media" }],
   // Workers Rate Limiting: period must be 10 or 60 seconds.
@@ -24,5 +28,6 @@
   ]
   // Secrets (wrangler secret put): TURSO_DATABASE_URL, TURSO_AUTH_TOKEN,
   // AUTH_SECRET, ADMIN_EMAIL, ADMIN_PASSWORD, CASHFREE_APP_ID,
-  // CASHFREE_SECRET_KEY, BREVO_API_KEY, ORDER_EMAIL_FROM, ORDER_EMAIL_BCC
+  // CASHFREE_SECRET_KEY, BREVO_API_KEY, ORDER_EMAIL_FROM, ORDER_EMAIL_BCC,
+  // SHIPROCKET_EMAIL, SHIPROCKET_PASSWORD, SHIPROCKET_WEBHOOK_TOKEN. Full list: docs/GO_LIVE.md
 }

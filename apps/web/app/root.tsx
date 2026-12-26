@@ -24,7 +24,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <head>
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-        <meta name="theme-color" content="#3b6b47" />
+        <meta name="theme-color" content="#b7162d" />
         <meta name="application-name" content="Luxeris" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-title" content="Luxeris" />
@@ -78,8 +78,7 @@ export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   return (
     <main id="main" className="mx-auto flex max-w-xl flex-1 flex-col items-center px-4 py-28 text-center sm:px-6">
       <title>{notFound ? "Page not found · Luxeris" : "Something went wrong · Luxeris"}</title>
-      <p className="eyebrow text-primary">{notFound ? "404" : "Error"}</p>
-      <h1 className="mt-3 font-display text-5xl">{notFound ? "Page not found" : "Something went wrong"}</h1>
+      <h1 className="text-section">{notFound ? "This page doesn't exist" : "Something went wrong"}</h1>
       <p className="mt-4 text-muted">
         {notFound
           ? "The page you're looking for doesn't exist or has moved."

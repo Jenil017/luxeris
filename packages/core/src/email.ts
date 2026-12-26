@@ -28,10 +28,10 @@ function buildHtml(o: OrderEmailData): string {
     .map(
       (l) =>
         `<tr>
-          <td style="padding:8px 0;border-bottom:1px solid #eef2e8">${l.qty}× ${l.name}${
-            l.variantLabel ? ` <span style="color:#5e6b60">(${l.variantLabel})</span>` : ""
+          <td style="padding:8px 0;border-bottom:1px solid #f8eeee">${l.qty}× ${l.name}${
+            l.variantLabel ? ` <span style="color:#685252">(${l.variantLabel})</span>` : ""
           }</td>
-          <td align="right" style="padding:8px 0;border-bottom:1px solid #eef2e8;white-space:nowrap">${formatINR(
+          <td align="right" style="padding:8px 0;border-bottom:1px solid #f8eeee;white-space:nowrap">${formatINR(
             l.price * l.qty,
           )}</td>
         </tr>`,
@@ -40,44 +40,44 @@ function buildHtml(o: OrderEmailData): string {
 
   const totalsRow = (label: string, value: string, opts?: { strong?: boolean; color?: string }) =>
     `<tr>
-      <td style="padding:3px 0;${opts?.strong ? "font-weight:bold;" : ""}color:${opts?.color ?? "#5e6b60"}">${label}</td>
-      <td align="right" style="padding:3px 0;${opts?.strong ? "font-weight:bold;" : ""}color:${opts?.color ?? "#1f2a23"}">${value}</td>
+      <td style="padding:3px 0;${opts?.strong ? "font-weight:bold;" : ""}color:${opts?.color ?? "#685252"}">${label}</td>
+      <td align="right" style="padding:3px 0;${opts?.strong ? "font-weight:bold;" : ""}color:${opts?.color ?? "#291718"}">${value}</td>
     </tr>`;
 
   const trackUrl = `${SITE.url}/account/orders/${o.orderNo}`;
 
   return `
-  <div style="background:#f4f7f0;padding:24px 0;font-family:Arial,Helvetica,sans-serif">
+  <div style="background:#fdfafa;padding:24px 0;font-family:Arial,Helvetica,sans-serif">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
       <tr><td align="center">
-        <table role="presentation" width="540" cellpadding="0" cellspacing="0" style="max-width:540px;width:100%;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e1e7da">
-          <tr><td style="background:#3b6b47;padding:18px 28px">
-            <span style="color:#fbfcf8;font-size:22px;font-family:Georgia,serif;letter-spacing:.5px">Luxeris</span>
+        <table role="presentation" width="540" cellpadding="0" cellspacing="0" style="max-width:540px;width:100%;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e6dbdb">
+          <tr><td style="background:#b7162d;padding:18px 28px">
+            <img src="${SITE.url}/brand/logo-email.png" width="139" height="32" alt="${SITE.name}" style="display:block;border:0;height:32px;width:139px">
           </td></tr>
           <tr><td style="padding:28px">
-            <h2 style="margin:0 0 6px;color:#1f2a23;font-family:Georgia,serif">Thank you, ${o.customerName}!</h2>
-            <p style="margin:0 0 4px;color:#5e6b60">Your order <strong style="color:#1f2a23">#${o.orderNo}</strong> is confirmed${
+            <h2 style="margin:0 0 6px;color:#291718">Thank you, ${o.customerName}!</h2>
+            <p style="margin:0 0 4px;color:#685252">Your order <strong style="color:#291718">#${o.orderNo}</strong> is confirmed${
               o.paymentMethod === "cod" ? " — Cash on Delivery" : ""
             }.</p>
 
-            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:18px 0;font-size:14px;color:#1f2a23">${itemRows}</table>
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:18px 0;font-size:14px;color:#291718">${itemRows}</table>
 
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px">
               ${totalsRow("Subtotal", formatINR(o.subtotal))}
-              ${o.discount > 0 ? totalsRow(`Discount${o.couponCode ? ` (${o.couponCode})` : ""}`, "−" + formatINR(o.discount), { color: "#4f7d57" }) : ""}
+              ${o.discount > 0 ? totalsRow(`Discount${o.couponCode ? ` (${o.couponCode})` : ""}`, "−" + formatINR(o.discount), { color: "#296e38" }) : ""}
               ${totalsRow("Shipping", o.shipping === 0 ? "Free" : formatINR(o.shipping))}
               ${totalsRow("Total", formatINR(o.total), { strong: true })}
             </table>
 
             <table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0 8px">
-              <tr><td style="border-radius:999px;background:#3b6b47">
-                <a href="${trackUrl}" style="display:inline-block;padding:12px 28px;color:#fbfcf8;text-decoration:none;font-size:14px;font-weight:bold">Track your order →</a>
+              <tr><td style="border-radius:999px;background:#b7162d">
+                <a href="${trackUrl}" style="display:inline-block;padding:12px 28px;color:#ffffff;text-decoration:none;font-size:14px;font-weight:bold">Track your order →</a>
               </td></tr>
             </table>
 
-            <p style="margin:16px 0 0;color:#5e6b60;font-size:13px">We'll email you tracking details once your order ships.</p>
+            <p style="margin:16px 0 0;color:#685252;font-size:13px">We'll email you tracking details once your order ships.</p>
           </td></tr>
-          <tr><td style="background:#eef2e8;padding:16px 28px;color:#5e6b60;font-size:12px">
+          <tr><td style="background:#f8eeee;padding:16px 28px;color:#685252;font-size:12px">
             Luxeris · Shipped across India · Prices in INR
           </td></tr>
         </table>
@@ -125,20 +125,24 @@ async function sendBrevoEmail(opts: {
 }
 
 // Branded wrapper for short transactional emails (OTP, password reset).
-function buildSimpleEmail(heading: string, bodyHtml: string): string {
+function buildSimpleEmail(
+  heading: string,
+  bodyHtml: string,
+  footer = "If you didn't request this, you can safely ignore this email.",
+): string {
   return `
-  <div style="background:#f4f7f0;padding:24px 0;font-family:Arial,Helvetica,sans-serif">
+  <div style="background:#fdfafa;padding:24px 0;font-family:Arial,Helvetica,sans-serif">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center">
-      <table role="presentation" width="540" cellpadding="0" cellspacing="0" style="max-width:540px;width:100%;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e1e7da">
-        <tr><td style="background:#3b6b47;padding:18px 28px">
-          <span style="color:#fbfcf8;font-size:22px;font-family:Georgia,serif;letter-spacing:.5px">${SITE.name}</span>
+      <table role="presentation" width="540" cellpadding="0" cellspacing="0" style="max-width:540px;width:100%;background:#ffffff;border-radius:12px;overflow:hidden;border:1px solid #e6dbdb">
+        <tr><td style="background:#b7162d;padding:18px 28px">
+          <img src="${SITE.url}/brand/logo-email.png" width="139" height="32" alt="${SITE.name}" style="display:block;border:0;height:32px;width:139px">
         </td></tr>
-        <tr><td style="padding:28px;color:#1f2a23">
-          <h2 style="margin:0 0 12px;font-family:Georgia,serif">${heading}</h2>
+        <tr><td style="padding:28px;color:#291718">
+          <h2 style="margin:0 0 12px">${heading}</h2>
           ${bodyHtml}
         </td></tr>
-        <tr><td style="background:#eef2e8;padding:16px 28px;color:#5e6b60;font-size:12px">
-          ${SITE.name} · If you didn't request this, you can safely ignore this email.
+        <tr><td style="background:#f8eeee;padding:16px 28px;color:#685252;font-size:12px">
+          ${SITE.name} · ${footer}
         </td></tr>
       </table>
     </td></tr></table>
@@ -148,9 +152,9 @@ function buildSimpleEmail(heading: string, bodyHtml: string): string {
 /** Email a 6-digit signup verification code. */
 export async function sendOtpEmail(email: string, otp: string): Promise<boolean> {
   const body = `
-    <p style="margin:0 0 16px;color:#5e6b60">Use this code to verify your email and finish creating your ${SITE.name} account. It expires in 10 minutes.</p>
-    <div style="font-size:32px;font-weight:bold;letter-spacing:8px;color:#1f2a23;background:#eef2e8;border-radius:10px;padding:16px;text-align:center">${otp}</div>
-    <p style="margin:16px 0 0;color:#5e6b60;font-size:13px">If you didn't try to sign up, you can ignore this email.</p>`;
+    <p style="margin:0 0 16px;color:#685252">Use this code to verify your email and finish creating your ${SITE.name} account. It expires in 10 minutes.</p>
+    <div style="font-size:32px;font-weight:bold;letter-spacing:8px;color:#291718;background:#f8eeee;border-radius:10px;padding:16px;text-align:center">${otp}</div>
+    <p style="margin:16px 0 0;color:#685252;font-size:13px">If you didn't try to sign up, you can ignore this email.</p>`;
   return sendBrevoEmail({
     to: email,
     subject: `${otp} is your ${SITE.name} verification code`,
@@ -165,11 +169,11 @@ export async function sendPasswordResetEmail(
   resetUrl: string,
 ): Promise<boolean> {
   const body = `
-    <p style="margin:0 0 16px;color:#5e6b60">Hi ${name || "there"}, we received a request to reset your ${SITE.name} password. This link expires in 30 minutes.</p>
-    <table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 16px"><tr><td style="border-radius:999px;background:#3b6b47">
-      <a href="${resetUrl}" style="display:inline-block;padding:12px 28px;color:#fbfcf8;text-decoration:none;font-size:14px;font-weight:bold">Reset password →</a>
+    <p style="margin:0 0 16px;color:#685252">Hi ${name || "there"}, we received a request to reset your ${SITE.name} password. This link expires in 30 minutes.</p>
+    <table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 16px"><tr><td style="border-radius:999px;background:#b7162d">
+      <a href="${resetUrl}" style="display:inline-block;padding:12px 28px;color:#ffffff;text-decoration:none;font-size:14px;font-weight:bold">Reset password →</a>
     </td></tr></table>
-    <p style="margin:0;color:#5e6b60;font-size:13px;word-break:break-all">Or paste this link into your browser:<br>${resetUrl}</p>`;
+    <p style="margin:0;color:#685252;font-size:13px;word-break:break-all">Or paste this link into your browser:<br>${resetUrl}</p>`;
   return sendBrevoEmail({
     to: email,
     toName: name,
@@ -213,4 +217,56 @@ export async function sendOrderConfirmation(o: OrderEmailData) {
   } catch (err) {
     console.error("Order email failed:", err);
   }
+}
+
+const STATUS_EMAIL: Record<string, { subject: string; heading: string; line: string }> = {
+  shipped: {
+    subject: "is on its way",
+    heading: "Your order has shipped",
+    line: "It usually reaches you in 3–7 business days.",
+  },
+  out_for_delivery: {
+    subject: "is out for delivery",
+    heading: "Arriving today",
+    line: "Your order is out for delivery. Keep your phone nearby for the courier's call.",
+  },
+  delivered: {
+    subject: "has been delivered",
+    heading: "Delivered",
+    line: "Your order has been delivered. If anything arrived damaged, message us on WhatsApp within 48 hours.",
+  },
+};
+
+const escapeHtml = (v: string) =>
+  v.replace(/[&<>"']/g, (ch) => `&#${ch.charCodeAt(0)};`);
+
+/** Email the customer when an order is shipped, out for delivery or delivered. No-op for other statuses. */
+export async function sendOrderStatusEmail(o: {
+  orderNo: string;
+  email: string;
+  customerName: string;
+  status: string;
+  courier: string | null;
+  trackingNumber: string | null;
+}): Promise<boolean> {
+  const copy = STATUS_EMAIL[o.status];
+  if (!copy) return false;
+  const trackingParts = [
+    o.courier && escapeHtml(o.courier),
+    o.trackingNumber && `tracking number <strong>${escapeHtml(o.trackingNumber)}</strong>`,
+  ].filter(Boolean);
+  const tracking =
+    o.status === "shipped" && trackingParts.length
+      ? `<p style="margin:0 0 12px;color:#291718">${trackingParts.join(", ")}</p>`
+      : "";
+  const body = `
+    <p style="margin:0 0 12px;color:#685252">Hi ${escapeHtml(o.customerName)}, ${copy.line}</p>
+    ${tracking}
+    <p style="margin:20px 0 0"><a href="${SITE.url}/account/orders/${o.orderNo}" style="display:inline-block;padding:12px 28px;border-radius:999px;background:#b7162d;color:#ffffff;text-decoration:none;font-size:14px;font-weight:bold">Track order #${o.orderNo}</a></p>`;
+  return sendBrevoEmail({
+    to: o.email,
+    toName: o.customerName,
+    subject: `Your ${SITE.name} order #${o.orderNo} ${copy.subject}`,
+    html: buildSimpleEmail(copy.heading, body, "Questions? Message us on WhatsApp and a person will help."),
+  });
 }

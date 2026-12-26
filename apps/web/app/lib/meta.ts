@@ -4,9 +4,9 @@ import { SITE } from "@lux/core/site";
 
 const DEFAULT_TITLE = "Luxeris — Skincare, Haircare & Home Care";
 const DEFAULT_DESCRIPTION =
-  "A handpicked edit of skincare, haircare and home care — pomegranate night creams, rosemary hair-growth shampoo and more, shipped across India with Cash on Delivery.";
+  "Luxeris pomegranate night creams, rosemary shampoo and home care essentials. Our own label from Bhavnagar, Gujarat, delivered across India with Cash on Delivery.";
 const SOCIAL_DESCRIPTION =
-  "A handpicked edit of skincare, haircare and home care, shipped across India.";
+  "Pomegranate night creams and everyday essentials from Luxeris, delivered across India.";
 
 export interface PageMetaInput {
   /** Page title; rendered as "<title> · Luxeris". Omit for the home page. */

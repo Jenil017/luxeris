@@ -96,6 +96,31 @@ export async function getCashfreePaymentId(
   }
 }
 
+export type CashfreeRefundStatus = "SUCCESS" | "PENDING" | "CANCELLED" | "ONHOLD";
+
+/**
+ * Full refund of a paid order. `refundId` is derived from the order, so a retry
+ * can never refund twice: Cashfree rejects a repeated refund_id, and we then
+ * read back the refund that already exists.
+ */
+export async function refundCashfreeOrder(
+  orderId: string,
+  amount: number,
+): Promise<{ ok: true; status: CashfreeRefundStatus; cfRefundId: string } | { ok: false; detail: string }> {
+  const refundId = `refund_${orderId}`;
+  const res = await fetch(`${apiBase()}/orders/${orderId}/refunds`, {
+    method: "POST",
+    headers: headers(),
+    body: JSON.stringify({ refund_amount: amount, refund_id: refundId, refund_note: "Order cancelled" }),
+  });
+  const read = res.ok
+    ? res
+    : await fetch(`${apiBase()}/orders/${orderId}/refunds/${refundId}`, { headers: headers() });
+  if (!read.ok) return { ok: false, detail: `${res.status} ${await res.text()}` };
+  const r = (await read.json()) as { refund_status: CashfreeRefundStatus; cf_refund_id: string | number };
+  return { ok: true, status: r.refund_status, cfRefundId: String(r.cf_refund_id) };
+}
+
 /**
  * Verify a Cashfree webhook signature. Cashfree signs the raw request body with
  * your SECRET KEY: signature = base64(HMAC-SHA256(timestamp + rawBody, secret)),

@@ -36,7 +36,7 @@ interface TrackResult {
 }
 
 const inputClass =
-  "mt-1.5 w-full rounded-lg border border-line bg-cream px-4 py-2.5 text-sm outline-none focus:border-primary";
+  "mt-1.5 min-h-12 w-full rounded-xl border bg-cream px-4 text-base outline-none transition-colors focus:border-ink aria-invalid:border-berry sm:text-sm";
 
 function TrackOrderForm() {
   const [result, setResult] = useState<TrackResult | null>(null);
@@ -99,7 +99,7 @@ function TrackOrderForm() {
       </form>
 
       {error ? (
-        <p className="mt-6 rounded-lg bg-berry/10 px-4 py-3 text-sm text-berry">{error}</p>
+        <p role="alert" className="mt-6 rounded-lg bg-berry/10 px-4 py-3 text-sm text-berry">{error}</p>
       ) : null}
 
       {result ? (
@@ -162,9 +162,8 @@ export default function TrackOrderRoute() {
   if (session) return null;
 
   return (
-    <div className="mx-auto max-w-xl px-4 py-16 sm:px-6">
-      <p className="eyebrow text-primary">Orders</p>
-      <h1 className="mt-3 font-display text-4xl sm:text-5xl">Track your order</h1>
+    <div className="mx-auto max-w-xl px-4 pb-8 pt-10 sm:px-6 sm:pt-16">
+      <h1 className="text-section">Track your order</h1>
       <p className="mt-3 text-muted">
         Enter your order number and email to see its progress.
       </p>

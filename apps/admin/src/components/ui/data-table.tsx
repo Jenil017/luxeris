@@ -70,7 +70,7 @@ function DataTable<T>({
                   key={c.key}
                   scope="col"
                   className={cx(
-                    "px-4 py-2.5 text-[11px] font-semibold tracking-wider whitespace-nowrap text-muted uppercase",
+                    "px-4 py-3 text-[13px] font-medium whitespace-nowrap text-muted",
                     c.numeric ? "text-right" : "text-left",
                     c.thClassName,
                   )}

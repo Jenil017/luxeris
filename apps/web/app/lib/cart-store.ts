@@ -13,7 +13,12 @@ export interface CartLine {
   price: number;
   mrp: number;
   qty: number;
+  /** Stock when added; quantity steppers stop here. Absent on older carts. */
+  maxQty?: number;
 }
+
+/** Highest quantity a line may hold. */
+export const lineLimit = (line: Pick<CartLine, "maxQty">) => line.maxQty ?? 99;
 
 // Versioned + namespaced key: bump the suffix if CartLine ever changes shape.
 const STORAGE_KEY = "luxe.cart.v1";

@@ -1,10 +1,12 @@
 import { Hono } from "hono";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@lux/core/db";
-import { users, addresses, orders, orderItems } from "@lux/core/db/schema";
+import { users, addresses, orders, orderItems, orderEvents } from "@lux/core/db/schema";
 import { listSessions, revokeOtherSessions, revokeUserSession } from "@lux/core/session";
 import { getOrderWithDetail } from "@lux/core/order-detail";
-import { orderIdFromNumber } from "@lux/core/orders";
+import { CUSTOMER_CANCELLABLE, orderIdFromNumber } from "@lux/core/orders";
+import { returnStock } from "@lux/core/stock";
+import { cancelShipOrder, ShiprocketError } from "@lux/core/shiprocket";
 import { field, PHONE_RE, PINCODE_RE, requireRole, type AppEnv, type Ctx } from "../lib";
 
 const userIdOf = (c: Ctx) => Number(c.get("session").sub);
@@ -73,6 +75,59 @@ export const account = new Hono<AppEnv>()
     const detail = id ? await getOrderWithDetail(id) : null;
     if (!detail || detail.order.userId !== userIdOf(c)) return c.json({ error: "Not found" }, 404);
     return c.json(detail);
+  })
+
+  // Customer self-cancel before the order ships. The conditional UPDATE is the
+  // guard: only one cancel (customer or admin) can win it, so stock returns once.
+  .post("/orders/:number/cancel", async (c) => {
+    const id = orderIdFromNumber(c.req.param("number"));
+    if (!id) return c.json({ error: "Not found" }, 404);
+    const [booked] = await db
+      .select({ shipOrderId: orders.shipOrderId })
+      .from(orders)
+      .where(and(eq(orders.id, id), eq(orders.userId, userIdOf(c))))
+      .limit(1);
+    // A courier is booked: cancel it on Shiprocket first, or it still collects the parcel.
+    if (booked?.shipOrderId) {
+      try {
+        await cancelShipOrder(booked.shipOrderId);
+      } catch (err) {
+        if (!(err instanceof ShiprocketError)) throw err;
+        return c.json({ error: "Your order is already with the courier, so it can't be cancelled here. Message us on WhatsApp for help." }, 409);
+      }
+    }
+    const [won] = await db
+      .update(orders)
+      .set({ status: "cancelled" })
+      .where(
+        and(
+          eq(orders.id, id),
+          eq(orders.userId, userIdOf(c)),
+          inArray(orders.status, [...CUSTOMER_CANCELLABLE]),
+        ),
+      )
+      .returning({ paymentMethod: orders.paymentMethod, paymentStatus: orders.paymentStatus });
+    if (!won) {
+      const [o] = await db
+        .select({ userId: orders.userId })
+        .from(orders)
+        .where(eq(orders.id, id))
+        .limit(1);
+      if (!o || o.userId !== userIdOf(c)) return c.json({ error: "Not found" }, 404);
+      return c.json({ error: "This order has already shipped or been cancelled, so it can't be cancelled here. Message us on WhatsApp for help." }, 409);
+    }
+    const items = await db
+      .select({ slug: orderItems.slug, qty: orderItems.qty })
+      .from(orderItems)
+      .where(eq(orderItems.orderId, id));
+    // ponytail: not in one batch with the status change; if this fails the order
+    // is cancelled but unrestocked. Fold into one statement batch if it ever bites.
+    await db.batch([
+      db.insert(orderEvents).values({ orderId: id, status: "cancelled", note: "Cancelled by the customer" }),
+      ...returnStock(items),
+    ]);
+    const refundDue = won.paymentMethod === "cashfree" && won.paymentStatus === "paid";
+    return c.json({ ok: true, refundDue });
   })
 
   .post("/addresses", async (c) => {

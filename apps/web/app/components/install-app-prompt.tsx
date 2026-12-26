@@ -104,9 +104,7 @@ export default function InstallAppPrompt() {
       </button>
 
       <div className="flex items-start gap-3 pr-6">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary font-display text-xl text-cream">
-          L
-        </span>
+        <img src="/icon.svg" alt="" width={44} height={44} className="h-11 w-11 shrink-0 rounded-xl shadow-sm" />
         <div>
           <p className="text-sm font-semibold text-ink">Install the Luxeris app</p>
           <p className="mt-0.5 text-xs leading-relaxed text-muted">

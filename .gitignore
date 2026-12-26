@@ -60,3 +60,6 @@ worker-configuration.d.ts
 !apps/admin/.env.production
 !apps/admin/.env.development
 dist/
+
+# graphify knowledge-graph cache (regenerate locally)
+graphify-out/

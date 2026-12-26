@@ -42,24 +42,27 @@ export default function AddToCartButton({
       onClick={onClick}
       aria-label={`Add ${product.name} to bag`}
       className={[
-        "inline-flex items-center justify-center gap-2 rounded-full font-medium",
-        "transition-all duration-200 ease-out active:scale-95",
-        compact ? "px-4 py-2 text-sm" : "px-6 py-3 text-sm",
+        "inline-flex min-h-11 items-center justify-center gap-2 rounded-full text-sm font-medium",
+        "transition-[background-color,transform] duration-300 ease-[var(--ease-out-quint)] active:scale-[0.97]",
+        compact ? "px-4" : "px-6",
         full ? "w-full" : "",
         added
           ? "bg-leaf text-cream"
-          : "bg-primary text-cream hover:bg-primary-dark shadow-soft",
+          : "bg-primary text-cream hover:bg-primary-dark",
       ].join(" ")}
     >
       {added ? (
         <>
-          <CheckIcon size={18} /> Added
+          <CheckIcon size={18} className="animate-pop" /> Added to bag
         </>
       ) : (
         <>
           <BagIcon size={18} /> {label}
         </>
       )}
+      <span className="sr-only" aria-live="polite">
+        {added ? `${product.name} added to bag` : ""}
+      </span>
     </button>
   );
 }

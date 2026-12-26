@@ -5,7 +5,7 @@ import { api, humanizeError } from "@lux/ui/api";
 import { safeNext } from "~/lib/safe-next";
 
 const inputClass =
-  "mt-1.5 w-full rounded-lg border border-line bg-cream px-4 py-2.5 text-sm outline-none focus:border-primary";
+  "mt-1.5 min-h-12 w-full rounded-xl border bg-cream px-4 text-base outline-none transition-colors focus:border-ink aria-invalid:border-berry sm:text-sm";
 
 export default function ResetPasswordForm({ token }: { token: string }) {
   const navigate = useNavigate();
@@ -16,7 +16,7 @@ export default function ResetPasswordForm({ token }: { token: string }) {
     return (
       <div className="mx-auto max-w-md px-4 py-16 sm:px-6">
         <h1 className="font-display text-4xl">Reset password</h1>
-        <p className="mt-4 rounded-lg bg-berry/10 px-3 py-3 text-sm text-berry">
+        <p role="alert" className="mt-4 rounded-lg bg-berry/10 px-3 py-3 text-sm text-berry">
           This reset link is missing or invalid. Please request a new one.
         </p>
         <p className="mt-6 text-sm text-muted">
@@ -71,7 +71,7 @@ export default function ResetPasswordForm({ token }: { token: string }) {
         </label>
 
         {error ? (
-          <p className="rounded-lg bg-berry/10 px-3 py-2 text-sm text-berry">
+          <p role="alert" className="rounded-lg bg-berry/10 px-3 py-2 text-sm text-berry">
             {error}
           </p>
         ) : null}

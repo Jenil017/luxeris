@@ -1,47 +1,59 @@
 @import "tailwindcss";
 /* Shared components live in this package; each app scans its own sources. */
 @source "./";
-@import "@fontsource-variable/fraunces/full.css";
-@import "@fontsource-variable/hanken-grotesk";
+@import "@fontsource-variable/host-grotesk";
 
 /* ------------------------------------------------------------------ */
-/*  Luxe — design tokens (pomegranate / warm-cream luxury palette)      */
+/*  Luxeris tokens. Taken from the packaging: pomegranate-red label,    */
+/*  white lid, leaf-green accent. Neutrals lean slightly toward the     */
+/*  red hue (h≈18) instead of a warm cream.                             */
+/*  Token names are historical (cream = page surface) — values are not. */
 /* ------------------------------------------------------------------ */
 @theme {
-  /* Surfaces — white / warm-cream / soft sage */
-  --color-cream: #fbfcf8;
-  --color-cream-dark: #eef2e8;
-  --color-sage: #e6ede0;
-  --color-ink: #1f2a23;
-  --color-muted: #5e6b60;
-  --color-line: #e1e7da;
+  /* Surfaces */
+  --color-cream: oklch(0.988 0.003 18);      /* page */
+  --color-cream-dark: oklch(0.958 0.011 18); /* raised / image wells */
+  --color-sage: oklch(0.935 0.022 18);       /* soft red tint: chips, steps */
+  --color-ink: oklch(0.23 0.03 18);          /* text, red-black */
+  --color-muted: oklch(0.46 0.03 18);        /* secondary text, ≥6:1 on page */
+  --color-line: oklch(0.9 0.012 18);         /* hairlines */
+  --color-line-strong: oklch(0.64 0.025 18); /* form borders, ≥3:1 */
 
-  /* Primary — botanical green */
-  --color-primary: #3b6b47;
-  --color-primary-dark: #2c5236;
-  --color-primary-light: #5d8466;
+  /* Brand — pomegranate red from the label */
+  --color-primary: oklch(0.5 0.19 22);
+  --color-primary-dark: oklch(0.42 0.165 22);
+  --color-primary-light: oklch(0.62 0.17 22);
 
-  /* Pomegranate — minor accent only (sale tags, discounts) */
-  --color-berry: #8c2f39;
-  --color-berry-light: #a9434f;
+  /* Deep oxblood — warnings, low stock, discounts */
+  --color-berry: oklch(0.42 0.15 18);
+  --color-berry-light: oklch(0.52 0.16 18);
 
   /* Supporting */
-  --color-gold: #b08d57;
-  --color-gold-light: #cbb083;
-  --color-leaf: #4f7d57;
+  --color-gold: oklch(0.64 0.13 68);       /* rating stars, ≥3:1 */
+  --color-gold-light: oklch(0.86 0.07 72);
+  --color-leaf: oklch(0.48 0.11 148);      /* in stock, success */
 
-  --font-serif: "Fraunces Variable", Georgia, "Times New Roman", serif;
-  --font-sans: "Hanken Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  /* One family: Host Grotesk. Hierarchy comes from size, weight and tracking.
+     --font-serif is kept as an alias so older `font-serif` classes stay on brand. */
+  --font-sans: "Host Grotesk Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-sans);
 
-  --radius-card: 0.75rem;
+  --radius-card: 1rem;
+
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-/* Base resets live in @layer base so Tailwind utilities (e.g. border-pom,
-   font-serif) always win over these defaults. */
+/* Base resets live in @layer base so Tailwind utilities always win. */
 @layer base {
   :root {
     --background: var(--color-cream);
     --foreground: var(--color-ink);
+    /* z-index scale */
+    --z-sticky: 40;
+    --z-drawer: 50;
+    --z-toast: 60;
+    --z-skip: 70;
   }
 
   *,
@@ -59,46 +71,61 @@
     color: var(--foreground);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
   }
 
-  /* Display headings use the serif */
   h1,
   h2,
   h3 {
-    font-family: var(--font-serif);
-    letter-spacing: -0.01em;
+    font-weight: 500;
+    letter-spacing: -0.025em;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  input,
+  select,
+  textarea {
+    border-color: var(--color-line-strong);
   }
 }
 
-/* Display serif as an opt-in class (kept unlayered to override inherited sans) */
+/* Display type: medium weight, tight tracking. */
 .font-display {
-  font-family: var(--font-serif);
-  letter-spacing: -0.01em;
+  font-weight: 500;
+  letter-spacing: -0.025em;
 }
 
-/* Small utility: tiny tracked-out label */
-.eyebrow {
-  font-size: 0.72rem;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  font-weight: 600;
+/* Fluid display sizes (rem term keeps user font size in play). */
+.text-hero {
+  font-size: clamp(2.5rem, 5vw + 1rem, 5rem);
+  font-weight: 500;
+  line-height: 0.98;
+  letter-spacing: -0.04em;
+}
+.text-section {
+  font-size: clamp(1.75rem, 2.2vw + 1rem, 3rem);
+  font-weight: 500;
+  line-height: 1.05;
+  letter-spacing: -0.035em;
 }
 
-/* Visible keyboard focus on every interactive element (WCAG 2.4.11). Left
-   unlayered so it wins over Tailwind's `outline-none` utility on inputs. Only
-   shows for keyboard/AT users, never on mouse click. */
+/* Visible keyboard focus on every interactive element (WCAG 2.4.11). */
 :focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
   border-radius: 0.25rem;
 }
 
-/* "Skip to content" link — hidden until focused, then slides into view (WCAG 2.4.1). */
+/* "Skip to content" link — hidden until focused (WCAG 2.4.1). */
 .skip-link {
   position: fixed;
   top: 0.5rem;
   left: 0.5rem;
-  z-index: 100;
+  z-index: var(--z-skip);
   transform: translateY(-150%);
   border-radius: 9999px;
   background: var(--color-primary);
@@ -106,13 +133,18 @@
   padding: 0.5rem 1rem;
   font-size: 0.875rem;
   font-weight: 500;
-  transition: transform 0.2s ease;
+  transition: transform 0.2s var(--ease-out-quint);
 }
 .skip-link:focus {
   transform: translateY(0);
 }
 
-/* Hide scrollbar for horizontal scrollers but keep functionality */
+/* Freeze the page behind an open modal drawer. */
+html:has(dialog.lock-scroll[open]) {
+  overflow: hidden;
+}
+
+/* Horizontal scrollers without a visible scrollbar. */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }
@@ -121,27 +153,60 @@
   scrollbar-width: none;
 }
 
-/* Subtle film-grain overlay for depth (place inside a relative container) */
-.grain::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  opacity: 0.22;
-  mix-blend-mode: multiply;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.06'/%3E%3C/svg%3E");
-}
-
 .shadow-soft {
   box-shadow:
-    0 1px 2px rgba(34, 27, 24, 0.04),
-    0 8px 30px rgba(34, 27, 24, 0.06);
+    0 1px 2px oklch(0.23 0.03 18 / 0.05),
+    0 10px 30px -12px oklch(0.23 0.03 18 / 0.12);
 }
 
 .shadow-lift {
   box-shadow:
-    0 2px 6px rgba(34, 27, 24, 0.06),
-    0 18px 50px rgba(109, 34, 43, 0.12);
+    0 2px 6px oklch(0.23 0.03 18 / 0.06),
+    0 30px 60px -24px oklch(0.42 0.165 22 / 0.35);
+}
+
+/* ------------------------------------------------------------------ */
+/*  Motion. Everything below has a reduced-motion alternative at the    */
+/*  end of the file.                                                    */
+/* ------------------------------------------------------------------ */
+
+/* Page-load entrance for hero copy; content is visible if it never runs. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+    filter: blur(6px);
+  }
+}
+.animate-rise {
+  animation: rise 0.9s var(--ease-out-expo) both;
+}
+
+/* Image unveil: a soft wipe up from the bottom edge. */
+@keyframes unveil {
+  from {
+    clip-path: inset(100% 0 0 0 round var(--radius-card));
+    transform: scale(1.06);
+  }
+}
+.animate-unveil {
+  animation: unveil 1.2s var(--ease-out-expo) both;
+}
+
+/* Scroll reveals, native and progressive: browsers without scroll-driven
+   animations simply show the content. */
+@supports (animation-timeline: view()) {
+  @keyframes reveal {
+    from {
+      opacity: 0;
+      transform: translateY(32px);
+    }
+  }
+  .reveal {
+    animation: reveal linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 40%;
+  }
 }
 
 @keyframes fade-up {
@@ -149,38 +214,76 @@
     opacity: 0;
     transform: translateY(12px);
   }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
 }
 .animate-fade-up {
-  animation: fade-up 0.6s ease both;
+  animation: fade-up 0.6s var(--ease-out-quint) both;
 }
 
+/* Badge / check arrival: scale up and settle, no overshoot. */
 @keyframes pop {
-  0% {
+  from {
     transform: scale(0.6);
-  }
-  60% {
-    transform: scale(1.2);
-  }
-  100% {
-    transform: scale(1);
+    opacity: 0;
   }
 }
 .animate-pop {
-  animation: pop 0.25s ease-out;
+  animation: pop 0.3s var(--ease-out-quint);
 }
 
 @keyframes drawer-in {
   from {
     transform: translateX(100%);
   }
-  to {
-    transform: translateX(0);
-  }
 }
 .animate-drawer-in {
-  animation: drawer-in 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: drawer-in 0.4s var(--ease-out-expo);
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(110%);
+  }
+}
+.animate-sheet-up {
+  animation: sheet-up 0.45s var(--ease-out-expo);
+}
+
+/* Route changes cross-fade (React Router <Link viewTransition>). */
+::view-transition-old(root) {
+  animation: 180ms ease-out both vt-out;
+}
+::view-transition-new(root) {
+  animation: 320ms var(--ease-out-quint) both vt-in;
+}
+@keyframes vt-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes vt-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  ::before,
+  ::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+  .reveal {
+    animation: none !important;
+  }
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none !important;
+  }
 }

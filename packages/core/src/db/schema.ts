@@ -120,6 +120,8 @@ export const products = sqliteTable("products", {
   rating: real("rating").notNull().default(0),
   reviewCount: integer("review_count").notNull().default(0),
   stock: integer("stock").notNull().default(0),
+  // Packed weight of one unit, for the courier (Shiprocket charges per 500 g slab).
+  weightGrams: integer("weight_grams").notNull().default(300),
   image: text("image").notNull().default(""),
   gallery: jsonList("gallery"),
   badges: jsonList("badges"),
@@ -152,12 +154,20 @@ export const orders = sqliteTable("orders", {
   userId: integer("user_id").references(() => users.id, {
     onDelete: "set null",
   }),
-  // Fulfillment status: confirmed | packed | shipped | out_for_delivery | delivered | cancelled
+  // Fulfillment status: confirmed | packed | shipped | out_for_delivery | delivered | cancelled | rto
   status: text("status").notNull().default("confirmed"),
   paymentMethod: text("payment_method").notNull(), // cashfree | cod
-  paymentStatus: text("payment_status").notNull().default("pending"), // paid | pending
+  paymentStatus: text("payment_status").notNull().default("pending"), // paid | pending | refunded
   courier: text("courier"),
-  trackingNumber: text("tracking_number"),
+  trackingNumber: text("tracking_number"), // the courier AWB when booked through Shiprocket
+
+  // Shiprocket booking, filled step by step so a failed booking resumes where it
+  // stopped instead of charging the wallet twice (D-8). All null = manual shipping.
+  shipOrderId: text("ship_order_id"), // Shiprocket order id
+  shipmentId: text("shipment_id"),
+  labelUrl: text("label_url"),
+  pickupAt: text("pickup_at"), // as Shiprocket reports it, "YYYY-MM-DD HH:MM:SS" IST
+  shipmentStatus: text("shipment_status"), // latest courier status label, e.g. "UNDELIVERED"
 
   customerName: text("customer_name").notNull(),
   email: text("email").notNull(),
@@ -179,7 +189,7 @@ export const orders = sqliteTable("orders", {
   gatewayPaymentId: text("gateway_payment_id"),
 
   createdAt: createdAt(),
-}, (t) => [index("orders_user_idx").on(t.userId), index("orders_status_idx").on(t.status), index("orders_payment_status_idx").on(t.paymentStatus), index("orders_created_idx").on(t.createdAt)]);
+}, (t) => [index("orders_user_idx").on(t.userId), index("orders_status_idx").on(t.status), index("orders_payment_status_idx").on(t.paymentStatus), index("orders_created_idx").on(t.createdAt), index("orders_tracking_idx").on(t.trackingNumber)]);
 
 export const orderItems = sqliteTable("order_items", {
   id: id(),
@@ -247,6 +257,21 @@ export type AuthSession = typeof authSessions.$inferSelect;
 export type Address = typeof addresses.$inferSelect;
 export type ProductRow = typeof products.$inferSelect;
 export type ProductVariantRow = typeof productVariants.$inferSelect;
+/* ----------------------------- Analytics ----------------------------- */
+
+// Storefront funnel events (product_view → add_to_cart → checkout_start →
+// order_placed). No PII: `sessionId` is a random per-tab id, never a user id.
+export const analyticsEvents = sqliteTable("analytics_events", {
+  id: id(),
+  name: text("name").notNull(),
+  sessionId: text("session_id").notNull(),
+  path: text("path"),
+  slug: text("slug"),
+  value: integer("value"), // INR, for cart and order events
+  paymentMethod: text("payment_method"), // cod | cashfree, on order_placed
+  createdAt: createdAt(),
+}, (t) => [index("analytics_events_name_idx").on(t.name, t.createdAt)]);
+
 export type Order = typeof orders.$inferSelect;
 export type NewOrder = typeof orders.$inferInsert;
 export type OrderItem = typeof orderItems.$inferSelect;

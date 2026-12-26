@@ -22,3 +22,36 @@ Because SSR cannot see the token, signed-in pages (account, checkout, admin) ren
 
 ## D-5 · Delete policy
 Products are soft-deleted (`deleted_at`, forced inactive) and restorable (restored products come back inactive). Order history keeps its own name/price snapshot in `order_items`. Admin changes write an `audit_logs` row in the same `db.batch` as the change.
+
+## D-6 · Orders own their stock; status moves forward only (2026-12-25)
+- **Stock** is per product (variants share it). `priceOrder` refuses a quantity above stock, so neither COD nor starting an online payment can oversell. `takeStock()` / `returnStock()` (`@lux/core/stock`) return unexecuted updates that ride in the same `db.batch` as the order write (COD insert, Cashfree finalizer) or the cancel. A paid online order still takes stock if it ran out mid-payment (floored at 0): the customer has paid, the owner sorts it out.
+- **Status** follows `nextStatuses()` (`@lux/core/orders`), enforced by the API and used by the admin select: forward only (skipping steps is fine), cancel any time before delivery, delivered and cancelled are final. Backward moves left the customer tracker with out-of-order timestamps. Saving with the same status edits courier/tracking only, and adds a timeline entry only when there's a note.
+- **Refunds** are issued in Cashfree (or by hand for COD cash); admin only records them: payment status `refunded`, allowed only on a cancelled, paid order. Revenue counts `paid` only, so a refund drops out of it automatically.
+
+## D-7 · Self-cancel, API refunds, status emails, funnel events (2026-12-25)
+- **Customer self-cancel** while the order is `confirmed` or `packed` (`CUSTOMER_CANCELLABLE`, `POST /account/orders/:number/cancel`). A conditional UPDATE is the guard, so a customer and an admin cancelling at once restock only once. Paid online orders then show "Refund due" in admin.
+- **Refunds** (supersedes the D-6 refund bullet): admin clicks "Refund via Cashfree" (`POST /admin/orders/:id/refund`), which refunds the full amount through the Cashfree API with `refund_id = refund_<gatewayOrderId>`, so a retry can't refund twice. A refund done by hand in the dashboard can still just be recorded. PENDING refunds are recorded as refunded; add a refund webhook if one ever fails later.
+- **Status emails** go out when admin moves an order to shipped, out for delivery or delivered (`sendOrderStatusEmail`, best effort via `waitUntil`).
+- **Funnel events** (`product_view`, `add_to_cart`, `checkout_start`, `order_placed`) go to the `analytics_events` table via `POST /events` (sendBeacon, text/plain, storefront origin only, rate limited, always 204). No PII: a random per-tab session id.
+- **Responsive images** (`apps/web/app/lib/image.ts`) are built but off (`VITE_IMAGE_RESIZE`), keeping D-4's "serve R2 originals" until the owner enables Cloudflare Images.
+
+## D-8 · Shiprocket courier booking (2026-12-25)
+- **Manual confirm, cheapest-first.** Admin opens an order → Courier → compares live rates for the parcel weight (product `weight_grams` × qty + 100 g packing) → books one. No auto-booking on order placement: Shiprocket has no sandbox and every AWB is charged, so a person decides.
+- **Resumable, never double-charged.** Each step's ids are saved as it succeeds (`ship_order_id`/`shipment_id`, then `tracking_number` = AWB, then `pickup_at`/`label_url`). Creating the Shiprocket order reuses our order number as its id (idempotent); a repeated AWB call returns the AWB already bought; pickup and label are retry-safe ("Retry pickup & label").
+- **COD amount is checked** against Shiprocket's stored order total before the AWB is bought; `sub_total` = our full total, no separate shipping/discount fields.
+- **Tracking webhook** `/webhooks/tracking` (token in `x-api-key`, constant-time compare). Maps `shipment_status_id` to our status and applies only forward moves (`nextStatuses`), via a conditional UPDATE, so duplicates and out-of-order deliveries are harmless. Unknown ids and the save-test AWB `123456` are acknowledged and ignored. Shiprocket-side cancel (id 8) only releases the courier.
+- **New status `rto`** (returned to sender): final, reachable only after shipped; restocks items once. Shown to the customer as "Returned to us".
+- **Cancelling our order** (admin or customer) cancels the Shiprocket order first; refused once the courier has picked it up.
+- **Checkout pincode check** `/shipping/check` is advisory and fail-open (cached 6 h per pincode+COD, rate limited). Flat shipping pricing is unchanged.
+- **Not built:** NDR (failed-delivery) actions and return pickups; handle them in the Shiprocket panel. Add an API flow when RTO volume justifies it.
+
+## D-9 · Logo: "The Crowned Fruit" (2026-12-25)
+- **Wordmark:** "LUXERIS" in Cormorant Garamond SemiBold (SIL OFL; outlines are allowed in a logo), capitals, tracking 0.2em, converted to paths. The pomegranate's crown (its calyx) sits over the X in brand red `#b7162d`. Ink `#291718`. On dark backgrounds: cream text with a lighter `#ff5a6e` crown. Chosen from three concepts, kept in `docs/brand/logo-concepts.html`.
+- **Monogram:** a red pomegranate with its crown and a cream serif "L", on a cream tile.
+- **Motion:** in the store header only (`components/logo.tsx`, inline SVG; CSS in `app.css`). The crown draws itself in on first load and tips on hover or keyboard focus. Covered by the global reduced-motion rule.
+- **Files:**
+  - `public/brand/logo.svg`, `logo-light.svg`, `mark.svg`, `logo-email.png` (all-cream, for the red email header; Gmail blocks SVG).
+  - `public/icon.svg`, `icon-maskable.svg`, `icon-192/512.png`, `icon-maskable-512.png`, `apple-icon.png`, `og.png`.
+  - The admin has copies in `apps/admin/public`.
+  - The Organization schema logo is the 512 px PNG.
+- **Regenerating:** the files were rendered from the font by a one-off script. A change is a new render, not a hand edit of the paths.

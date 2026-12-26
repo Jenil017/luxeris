@@ -8,6 +8,7 @@ import { cashfreeConfigured, cashfreeMode, createCashfreeOrder, verifyCashfreeWe
 import { finalizeCashfreeOrder } from "@lux/core/order-create";
 import { getOrderWithDetail } from "@lux/core/order-detail";
 import { sendOrderConfirmation } from "@lux/core/email";
+import { takeStock } from "@lux/core/stock";
 import { getCurrentUserId } from "@lux/core/session";
 import { SITE } from "@lux/core/site";
 import { bearer, EMAIL_RE, PHONE_RE, PINCODE_RE, throttle, type AppEnv } from "../lib";
@@ -187,6 +188,7 @@ export const checkout = new Hono<AppEnv>()
         })),
       ),
       db.insert(orderEvents).values({ orderId: order.id, status: "confirmed", note: "Order placed" }),
+      ...takeStock(priced.lines),
     ]);
 
     const number = orderNumber(order.id);

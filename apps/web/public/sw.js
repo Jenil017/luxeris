@@ -4,7 +4,7 @@
 // stale assets never linger after a deploy. A `fetch` handler is intentionally
 // present: Chromium requires one before it will fire `beforeinstallprompt`
 // (the event that powers our custom "Install app" card on /login).
-const CACHE_VERSION = "luxeris-v2"; // bumped: migrated Next.js → React Router / Vite
+const CACHE_VERSION = "luxeris-v3"; // bumped: new logo, icons and offline page
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 const OFFLINE_URL = "/offline";
 

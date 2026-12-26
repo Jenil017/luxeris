@@ -1,4 +1,5 @@
 import type { Route } from "./+types/cart";
+import { lineLimit } from "~/lib/cart-store";
 import { Link } from "react-router";
 import { useCart } from "~/components/cart-context";
 import { formatINR } from "@lux/core/format";
@@ -44,7 +45,7 @@ export default function CartRoute() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
-      <h1 className="font-display text-4xl sm:text-5xl">Your Bag</h1>
+      <h1 className="text-section">Your bag</h1>
 
       <div className="mt-10 grid gap-12 lg:grid-cols-[1fr_360px]">
         {/* Items */}
@@ -87,26 +88,31 @@ export default function CartRoute() {
                 </div>
 
                 <div className="mt-auto flex items-center justify-between pt-4">
-                  <div className="flex items-center rounded-full border border-line">
+                  <div
+                    role="group"
+                    aria-label={`Quantity of ${line.name}`}
+                    className="flex items-center rounded-full border border-line-strong/50"
+                  >
                     <button
                       type="button"
                       onClick={() => updateQty(line.key, line.qty - 1)}
-                      aria-label="Decrease quantity"
-                      className="p-2 text-muted transition-colors hover:text-ink"
+                      aria-label={line.qty === 1 ? `Remove ${line.name}` : "Decrease quantity"}
+                      className="flex size-11 items-center justify-center text-ink"
                     >
                       <MinusIcon size={16} />
                     </button>
-                    <span className="w-8 text-center text-sm">{line.qty}</span>
+                    <span className="w-8 text-center text-sm tabular-nums">{line.qty}</span>
                     <button
                       type="button"
                       onClick={() => updateQty(line.key, line.qty + 1)}
+                      disabled={line.qty >= lineLimit(line)}
                       aria-label="Increase quantity"
-                      className="p-2 text-muted transition-colors hover:text-ink"
+                      className="flex size-11 items-center justify-center text-ink disabled:opacity-35"
                     >
                       <PlusIcon size={16} />
                     </button>
                   </div>
-                  <span className="font-semibold">{formatINR(line.price * line.qty)}</span>
+                  <span className="font-semibold tabular-nums">{formatINR(line.price * line.qty)}</span>
                 </div>
               </div>
             </li>

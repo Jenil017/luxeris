@@ -9,12 +9,12 @@ import { Button, ButtonLink } from "../components/ui/button";
 import { ColumnPicker, useColumnPicker } from "../components/ui/column-picker";
 import { ConfirmDialog } from "../components/ui/confirm-dialog";
 import { ListView, type Column } from "../components/ui/data-table";
-import { BoxIcon, ImageIcon } from "../components/ui/icons";
-import { PageHeader, Skeleton } from "../components/ui/page";
+import { BoxIcon } from "../components/ui/icons";
+import { PageHeader, Skeleton, Thumb } from "../components/ui/page";
 import { ProductState } from "../components/ui/status-badge";
 import { toast } from "../components/ui/toast";
 import { Toolbar } from "../components/ui/toolbar";
-import { cx, mediaUrl, qk, shortDate } from "../lib";
+import { cx, qk, shortDate } from "../lib";
 import type { ProductRow } from "../types";
 import { useFilters, useInfiniteList, type FilterDef } from "../use-list";
 
@@ -62,9 +62,7 @@ const COLUMNS: Column<ProductRow>[] = [
     thClassName: "w-[32%]",
     cell: (p) => (
       <span className="flex min-w-0 items-center gap-3">
-        <span className="relative flex size-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-cream-dark text-muted">
-          {p.image ? <img src={mediaUrl(p.image)} alt="" loading="lazy" className="absolute inset-0 size-full object-cover" /> : <ImageIcon size={16} />}
-        </span>
+        <Thumb src={p.image} />
         <span className="min-w-0">
           <span className="block truncate">{p.name}</span>
           <span className="block truncate font-mono text-xs font-normal text-muted">{p.slug}</span>

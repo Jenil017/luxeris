@@ -31,7 +31,8 @@ export default function OrderTracker({
   trackingNumber?: string | null;
   events: TrackerEvent[];
 }) {
-  const cancelled = status === "cancelled";
+  // Returned to sender ends the tracker the same way a cancel does.
+  const cancelled = status === "cancelled" || status === "rto";
   const currentIndex = stepIndex(status);
 
   // Latest timestamp reached for each step status.
@@ -48,9 +49,11 @@ export default function OrderTracker({
             <XIcon size={18} />
           </span>
           <div>
-            <p className="font-medium text-berry">Order cancelled</p>
+            <p className="font-medium text-berry">{status === "rto" ? "Returned to us" : "Order cancelled"}</p>
             <p className="text-sm text-muted">
-              If this is unexpected, please contact support.
+              {status === "rto"
+                ? "The courier couldn't deliver this order and is bringing it back. Message us on WhatsApp to arrange it again."
+                : "If this is unexpected, please contact support."}
             </p>
           </div>
         </div>

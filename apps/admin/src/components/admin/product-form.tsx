@@ -135,6 +135,9 @@ export default function ProductForm({ detail }: { detail?: ProductDetail }) {
         <Field label="Stock" required error={errors.stock} hint="Units on hand; 0 shows as sold out">
           {(a) => <input {...a} name="stock" type="number" inputMode="numeric" min={0} step={1} defaultValue={p?.stock} placeholder="e.g. 25" className={controlClass} />}
         </Field>
+        <Field label="Packed weight (g)" required error={errors.weightGrams} hint="One unit in its box; sets the courier charge">
+          {(a) => <input {...a} name="weightGrams" type="number" inputMode="numeric" min={10} max={20000} step={10} defaultValue={p?.weightGrams ?? 300} placeholder="e.g. 250" className={controlClass} />}
+        </Field>
         <Field label="Rating" error={errors.rating} hint="0 to 5">
           {(a) => <input {...a} name="rating" type="number" inputMode="decimal" min={0} max={5} step={0.1} defaultValue={p?.rating} placeholder="e.g. 4.6" className={controlClass} />}
         </Field>

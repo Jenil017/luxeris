@@ -1,10 +1,10 @@
 import type { Route } from "./+types/account-order";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
-import { api } from "@lux/ui/api";
+import { api, humanizeError } from "@lux/ui/api";
 import RequireRole from "@lux/ui/require-role";
 import OrderTracker from "@lux/ui/order-tracker";
-import { STATUS_LABEL, orderNumber } from "@lux/core/orders";
+import { CUSTOMER_CANCELLABLE, STATUS_LABEL, orderNumber } from "@lux/core/orders";
 import { formatINR } from "@lux/core/format";
 import { pageMeta } from "~/lib/meta";
 
@@ -55,12 +55,17 @@ function OrderDetailContent({ orderId }: { orderId: string }) {
   const [notFound, setNotFound] = useState(false);
   const [loading, setLoading] = useState(true);
 
+  const load = useCallback(
+    () =>
+      api<OrderDetail>(`/account/orders/${orderId}`)
+        .then(setDetail)
+        .catch(() => setNotFound(true))
+        .finally(() => setLoading(false)),
+    [orderId],
+  );
   useEffect(() => {
-    api<OrderDetail>(`/account/orders/${orderId}`)
-      .then(setDetail)
-      .catch(() => setNotFound(true))
-      .finally(() => setLoading(false));
-  }, [orderId]);
+    load();
+  }, [load]);
 
   if (loading) {
     return (
@@ -183,6 +188,14 @@ function OrderDetailContent({ orderId }: { orderId: string }) {
             </div>
           </section>
 
+          {CUSTOMER_CANCELLABLE.includes(o.status) ? (
+            <CancelOrder
+              orderId={orderId}
+              paidOnline={o.paymentMethod === "cashfree" && o.paymentStatus === "paid"}
+              onCancelled={load}
+            />
+          ) : null}
+
           <section className="rounded-card border border-line bg-cream-dark p-5 text-sm">
             <h2 className="font-display text-xl">Need help?</h2>
             <p className="mt-2 text-muted">
@@ -198,6 +211,76 @@ function OrderDetailContent({ orderId }: { orderId: string }) {
         </aside>
       </div>
     </div>
+  );
+}
+
+/** Two-step cancel so a stray tap can't cancel an order. */
+function CancelOrder({
+  orderId,
+  paidOnline,
+  onCancelled,
+}: {
+  orderId: string;
+  paidOnline: boolean;
+  onCancelled: () => void;
+}) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function cancel() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api(`/account/orders/${orderId}/cancel`, { method: "POST" });
+      onCancelled();
+    } catch (err) {
+      setError(humanizeError(err, "We couldn't cancel this order. Please try again."));
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="rounded-card border border-line p-5 text-sm">
+      <h2 className="font-display text-xl">Changed your mind?</h2>
+      <p className="mt-2 text-muted">
+        You can cancel until the order ships.
+        {paidOnline ? " Online payments are refunded to the original method once we process the cancellation." : ""}
+      </p>
+      {confirming ? (
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={cancel}
+            disabled={busy}
+            className="min-h-11 rounded-full bg-berry px-5 font-medium text-cream disabled:opacity-60"
+          >
+            {busy ? "Cancelling…" : "Yes, cancel order"}
+          </button>
+          <button
+            type="button"
+            onClick={() => setConfirming(false)}
+            disabled={busy}
+            className="min-h-11 rounded-full border border-line-strong/50 px-5 font-medium"
+          >
+            Keep it
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setConfirming(true)}
+          className="mt-4 min-h-11 rounded-full border border-line-strong/50 px-5 font-medium transition-colors hover:border-berry hover:text-berry"
+        >
+          Cancel order
+        </button>
+      )}
+      {error ? (
+        <p role="alert" className="mt-3 rounded-lg bg-berry/10 px-3 py-2 text-berry">
+          {error}
+        </p>
+      ) : null}
+    </section>
   );
 }
 

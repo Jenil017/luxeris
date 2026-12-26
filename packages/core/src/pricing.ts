@@ -1,6 +1,7 @@
 import { getProduct } from "./catalog";
 import { couponDiscount, findCoupon } from "./coupons";
 import { FREE_SHIP_THRESHOLD, SHIPPING_FEE } from "./shipping";
+import { qtyBySlug } from "./stock";
 
 export interface OrderItemInput {
   slug: string;
@@ -37,10 +38,22 @@ export async function priceOrder(
 ): Promise<PricedOrder> {
   const lines: PricedLine[] = [];
   let subtotal = 0;
+  // Variants share their product's stock, so check the summed qty per product.
+  const wanted = qtyBySlug(items);
 
   for (const item of items) {
     const product = await getProduct(item.slug);
     if (!product) return { error: `Unknown product: ${item.slug}` };
+    const want = wanted.get(item.slug) ?? item.qty;
+    const stock = product.stock ?? 0;
+    if (stock < want) {
+      return {
+        error:
+          stock <= 0
+            ? `${product.name} is out of stock. Please remove it from your bag.`
+            : `Only ${stock} of ${product.name} left. Please lower the quantity.`,
+      };
+    }
     // If a variant was requested it must actually exist — never silently fall
     // back to the base price for an unknown variantId.
     let variant;

@@ -38,6 +38,9 @@ export async function throttle(
   return success ? null : "Too many attempts. Please wait a minute and try again.";
 }
 
+/** Who did it, for audit rows written by admin routes. */
+export const actorMeta = (c: Ctx) => ({ actor: "admin", ip: clientIp(c), userAgent: c.req.header("user-agent") });
+
 /** Rejects with 401 unless a valid, unrevoked token for `role` is present. */
 export const requireRole =
   (role: SessionPayload["role"]): MiddlewareHandler<AppEnv> =>

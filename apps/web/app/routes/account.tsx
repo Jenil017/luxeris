@@ -95,7 +95,7 @@ function deviceLabel(ua: string | null): string {
 /* --------------------------------------------------------- Account page */
 
 const field =
-  "mt-1 w-full rounded-lg border border-line bg-cream px-3 py-2 text-sm outline-none focus:border-primary";
+  "mt-1.5 min-h-12 w-full rounded-xl border bg-cream px-4 text-base outline-none transition-colors focus:border-ink aria-invalid:border-berry sm:text-sm";
 
 function AccountContent() {
   const navigate = useNavigate();
@@ -187,7 +187,7 @@ function AccountContent() {
       </div>
 
       {mutationError ? (
-        <p className="mt-4 rounded-lg bg-berry/10 px-3 py-2 text-sm text-berry">
+        <p role="alert" className="mt-4 rounded-lg bg-berry/10 px-3 py-2 text-sm text-berry">
           {mutationError}
         </p>
       ) : null}
@@ -199,7 +199,7 @@ function AccountContent() {
           className="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-cream-dark p-5 transition-colors hover:border-primary"
         >
           <div>
-            <p className="eyebrow text-muted">Latest order</p>
+            <p className="text-sm text-muted">Latest order</p>
             <p className="mt-1 font-display text-2xl">#{orderNumber(orders[0].id)}</p>
             <p className="text-sm text-muted">
               {orders[0].items.reduce((n, it) => n + it.qty, 0)} item(s) ·{" "}
@@ -314,8 +314,8 @@ function AccountContent() {
                 required
               />
             </label>
-            <label className="flex items-center gap-2 text-sm sm:col-span-2">
-              <input type="checkbox" name="isDefault" className="accent-primary" />
+            <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm sm:col-span-2">
+              <input type="checkbox" name="isDefault" className="size-5 accent-primary" />
               Set as default
             </label>
             <button

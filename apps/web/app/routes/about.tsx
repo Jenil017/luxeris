@@ -1,92 +1,71 @@
 import { Link } from "react-router";
 import type { Route } from "./+types/about";
+import { SITE } from "@lux/core/site";
 import { pageMeta } from "~/lib/meta";
 import { ArrowRightIcon } from "@lux/ui/icons";
 
 export const meta: Route.MetaFunction = () =>
   pageMeta({
-    title: "Our Story",
+    title: "About us",
     description:
-      "Why Luxeris exists — a small, honest edit of skincare, haircare and home care, tried and trusted before it earns a place in the store.",
+      "Luxeris is a skincare, haircare and home care label from Bhavnagar, Gujarat, sold directly to you across India.",
     path: "/about",
   });
+
+// Facts only. Add the founders' own story here in their words when ready.
+const PRACTICES = [
+  {
+    title: "Every ingredient, listed",
+    body: "Each product page shows the full ingredient list, in the same order as the pack.",
+  },
+  {
+    title: "Pay when it arrives",
+    body: "Cash on Delivery anywhere we deliver, so you can hold the pack before you pay.",
+  },
+  {
+    title: "Only real reviews",
+    body: "We show reviews that customers send us, in their words. Until then, we show none.",
+  },
+  {
+    title: "A person on the other end",
+    body: "Questions and returns go to our team on WhatsApp, not a ticket queue.",
+  },
+];
 
 export default function AboutPage() {
   return (
     <div>
-      {/* Hero */}
-      <section className="grain relative overflow-hidden bg-cream-dark">
-        <div className="mx-auto max-w-3xl px-4 py-20 text-center sm:px-6">
-          <p className="eyebrow text-primary">Our Story</p>
-          <h1 className="mt-4 font-display text-4xl leading-tight sm:text-6xl">
-            The good stuff, gathered in one place.
-          </h1>
-          <p className="mt-6 text-lg text-muted">
-            Luxeris isn&apos;t built on hype. It&apos;s a small, honest edit of
-            skincare, haircare and home care — products we&apos;ve actually used
-            and would happily recommend to the people we care about.
-          </p>
-        </div>
+      <section className="mx-auto max-w-7xl px-4 pb-16 pt-10 sm:px-6 sm:pt-16 md:pb-24">
+        <h1 className="text-hero max-w-[14ch]">
+          Our own label, from <span className="text-primary">{SITE.location.split(",")[0]}.</span>
+        </h1>
+        <p className="mt-8 max-w-[56ch] text-lg leading-relaxed text-muted sm:text-xl">
+          Luxeris makes pomegranate night creams with retinol and bakuchiol, a rosemary
+          shampoo, and a few home care and wellness essentials. We sell them directly through
+          this website and pack every order ourselves in {SITE.location}.
+        </p>
       </section>
 
-      {/* Intro */}
-      <section className="mx-auto max-w-3xl px-4 py-16 sm:px-6">
-        <div className="space-y-5 text-lg leading-relaxed text-muted">
-          <p>
-            It started with a handful of products that genuinely worked. Using
-            them day after day, we kept coming back to the same question: why is
-            it so hard to find things that actually do what they promise —
-            without the inflated prices or the endless marketing noise?
-          </p>
-          <p>
-            So we went looking. We dug through the market, compared the options,
-            tried what looked promising, and quietly set aside anything that
-            didn&apos;t hold up. What made it through that process is what you
-            find here — nothing padded out just to fill a catalogue.
-          </p>
-          <p>
-            We don&apos;t manufacture these products, and we won&apos;t pretend
-            otherwise. What we do is choose carefully, price them fairly, pack
-            them properly, and stand behind every order. If something
-            isn&apos;t right, you&apos;ll always reach a real person.
-          </p>
-        </div>
-      </section>
-
-      {/* Values */}
-      <section className="mx-auto max-w-7xl px-4 pb-20 sm:px-6">
-        <div className="grid gap-10 border-t border-line pt-16 sm:grid-cols-3">
-          {[
-            {
-              title: "Tried, not guessed",
-              body: "Every product earns its spot. If we wouldn't use it ourselves, it doesn't make the shelf.",
-            },
-            {
-              title: "Fair pricing",
-              body: "Quality you can feel, priced for everyday use — without the inflated markups.",
-            },
-            {
-              title: "Made for India",
-              body: "Nationwide shipping, Cash on Delivery, and support that actually replies — any day, any time.",
-            },
-          ].map((v) => (
-            <div key={v.title}>
-              <h3 className="font-display text-2xl">{v.title}</h3>
-              <p className="mt-3 text-muted">{v.body}</p>
+      <section className="border-t border-line">
+        <dl className="mx-auto grid max-w-7xl gap-px bg-line sm:grid-cols-2">
+          {PRACTICES.map((p) => (
+            <div key={p.title} className="reveal bg-cream px-4 py-10 sm:px-6 md:py-14">
+              <dt className="text-2xl font-medium tracking-[-0.025em]">{p.title}</dt>
+              <dd className="mt-3 max-w-[44ch] leading-relaxed text-muted">{p.body}</dd>
             </div>
           ))}
-        </div>
+        </dl>
       </section>
 
-      {/* CTA */}
-      <section className="grain relative overflow-hidden bg-primary text-cream">
-        <div className="mx-auto max-w-3xl px-4 py-16 text-center sm:px-6">
-          <h2 className="font-display text-3xl sm:text-4xl">Have a look around.</h2>
+      <section className="bg-primary text-cream">
+        <div className="mx-auto flex max-w-7xl flex-col items-start gap-6 px-4 py-16 sm:px-6 md:flex-row md:items-center md:justify-between md:py-20">
+          <h2 className="text-section max-w-[18ch]">Start with the night cream.</h2>
           <Link
-            to="/shop"
-            className="mt-8 inline-flex items-center gap-2 rounded-full bg-cream px-7 py-3.5 text-sm font-medium text-primary transition-transform hover:scale-[1.02] active:scale-95"
+            to="/products/pomegranate-night-cream-retinol-bakuchiol"
+            viewTransition
+            className="inline-flex min-h-12 items-center gap-2 rounded-full bg-cream px-7 text-sm font-medium text-primary transition-transform duration-300 hover:scale-[1.02]"
           >
-            Shop the edit <ArrowRightIcon size={18} />
+            See the product <ArrowRightIcon size={18} />
           </Link>
         </div>
       </section>

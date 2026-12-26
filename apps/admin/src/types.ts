@@ -1,5 +1,12 @@
 // Response shapes of the admin API (apps/api/src/routes/admin.ts). Dates arrive as ISO strings.
 
+/** The first line of an order + how many lines it has, for "what is this order" at a glance. */
+export interface FirstItem {
+  firstItemName: string | null;
+  firstItemImage: string | null;
+  lineCount: number;
+}
+
 export interface Page<T> {
   rows: T[];
   nextCursor: number | null;
@@ -18,18 +25,18 @@ export interface Stats {
     newCustomers30d: number;
   };
   since: string;
-  toPack: {
+  toPack: ({
     id: number;
     customerName: string;
     total: number;
     paymentMethod: string;
     paymentStatus: string;
     createdAt: string;
-  }[];
+  } & FirstItem)[];
   lowStock: { id: number; name: string; stock: number }[];
 }
 
-export interface OrderRow {
+export interface OrderRow extends FirstItem {
   id: number;
   customerName: string;
   email: string;
@@ -51,6 +58,7 @@ export interface ProductRow {
   price: number;
   mrp: number;
   stock: number;
+  weightGrams: number;
   image: string;
   active: boolean;
   featured: boolean;
@@ -79,8 +87,13 @@ export interface OrderDetail {
     couponCode: string | null;
     courier: string | null;
     trackingNumber: string | null;
+    gatewayPaymentId: string | null;
+    shipmentId: string | null;
+    labelUrl: string | null;
+    pickupAt: string | null;
+    shipmentStatus: string | null;
   };
-  items: { id: number; slug: string; name: string; variantLabel: string | null; price: number; qty: number }[];
+  items: { id: number; slug: string; name: string; variantLabel: string | null; price: number; qty: number; image: string | null }[];
   events: { id: number; status: string; note: string | null; createdAt: string }[];
 }
 
@@ -98,4 +111,40 @@ export interface ProductDetail {
     badges: string[];
   };
   variants: { id: number; variantKey: string; label: string; price: number; mrp: number; sortOrder: number }[];
+}
+
+export interface OrderExport {
+  rows: {
+    id: number;
+    createdAt: string;
+    customerName: string;
+    email: string;
+    phone: string;
+    address: string;
+    city: string;
+    state: string;
+    pincode: string;
+    status: string;
+    paymentMethod: string;
+    paymentStatus: string;
+    subtotal: number;
+    discount: number;
+    couponCode: string | null;
+    shipping: number;
+    total: number;
+    courier: string | null;
+    trackingNumber: string | null;
+    gatewayPaymentId: string | null;
+    items: string | null;
+  }[];
+  /** More orders matched than one export holds. */
+  truncated: boolean;
+}
+
+export interface CourierQuote {
+  courierId: number;
+  name: string;
+  rate: number;
+  etaDays: number | null;
+  cod: boolean;
 }

@@ -31,22 +31,22 @@ export const CATEGORIES: Record<CategoryId, CategoryMeta> = {
   skincare: {
     id: "skincare",
     name: "Skincare",
-    blurb: "Night creams & treatments with retinol, bakuchiol and pomegranate.",
+    blurb: "Pomegranate night creams made with retinol and bakuchiol.",
   },
   haircare: {
     id: "haircare",
     name: "Haircare",
-    blurb: "Rosemary-powered growth, thickness and strength.",
+    blurb: "Rosemary shampoo for everyday washing.",
   },
   homecare: {
     id: "homecare",
     name: "Home Care",
-    blurb: "Effortless, deep-clean essentials for everyday spaces.",
+    blurb: "Cleaning tablets and powder for toilets and drains.",
   },
   wellness: {
     id: "wellness",
     name: "Wellness",
-    blurb: "Everyday self-care and relief essentials.",
+    blurb: "Everyday self-care essentials.",
   },
 };
 
@@ -78,8 +78,8 @@ export const SEED_PRODUCTS: Product[] = [
     ],
     price: 699,
     mrp: 1299,
-    rating: 4.6,
-    reviewCount: 218,
+    rating: 0,
+    reviewCount: 0,
     stock: 32,
     image: "/products/pomegranate-night-cream-retinol-bakuchiol/1.jpg",
     gallery: [
@@ -89,7 +89,6 @@ export const SEED_PRODUCTS: Product[] = [
       "/products/pomegranate-night-cream-retinol-bakuchiol/4.jpg",
       "/products/pomegranate-night-cream-retinol-bakuchiol/5.jpg",
     ],
-    badges: ["Bestseller"],
     featured: true,
   },
   {
@@ -118,8 +117,8 @@ export const SEED_PRODUCTS: Product[] = [
     ],
     price: 549,
     mrp: 999,
-    rating: 4.5,
-    reviewCount: 134,
+    rating: 0,
+    reviewCount: 0,
     stock: 45,
     image: "/products/pomegranate-night-cream-classic/1.jpg",
     gallery: [
@@ -156,8 +155,8 @@ export const SEED_PRODUCTS: Product[] = [
     ],
     price: 599,
     mrp: 1199,
-    rating: 4.4,
-    reviewCount: 96,
+    rating: 0,
+    reviewCount: 0,
     stock: 7,
     image: "/products/pomegranate-youth-renewal-night-cream/1.jpg",
     gallery: [
@@ -197,8 +196,8 @@ export const SEED_PRODUCTS: Product[] = [
     ],
     price: 449,
     mrp: 899,
-    rating: 4.3,
-    reviewCount: 187,
+    rating: 0,
+    reviewCount: 0,
     stock: 64,
     image: "/products/rosemary-hair-growth-shampoo/1.jpg",
     gallery: [
@@ -208,7 +207,6 @@ export const SEED_PRODUCTS: Product[] = [
       "/products/rosemary-hair-growth-shampoo/4.jpg",
       "/products/rosemary-hair-growth-shampoo/5.jpg",
     ],
-    badges: ["Bestseller"],
     featured: true,
     variants: [
       { id: "pack1", label: "Pack of 1", price: 449, mrp: 899 },
@@ -241,8 +239,8 @@ export const SEED_PRODUCTS: Product[] = [
     ],
     price: 299,
     mrp: 599,
-    rating: 4.2,
-    reviewCount: 312,
+    rating: 0,
+    reviewCount: 0,
     stock: 150,
     image: "/products/magic-bubble-drain-toilet-cleaner-tablets/1.jpg",
     gallery: [
@@ -279,8 +277,8 @@ export const SEED_PRODUCTS: Product[] = [
     ],
     price: 249,
     mrp: 499,
-    rating: 4.1,
-    reviewCount: 74,
+    rating: 0,
+    reviewCount: 0,
     stock: 80,
     image: "/products/active-oxygen-toilet-cleaner/1.jpg",
     gallery: [
@@ -316,8 +314,8 @@ export const SEED_PRODUCTS: Product[] = [
     ],
     price: 279,
     mrp: 549,
-    rating: 4.0,
-    reviewCount: 58,
+    rating: 0,
+    reviewCount: 0,
     stock: 90,
     image: "/products/toilet-bubble-cleaner-tablets/4.jpg",
     gallery: [
@@ -353,8 +351,8 @@ export const SEED_PRODUCTS: Product[] = [
     ],
     price: 399,
     mrp: 799,
-    rating: 4.0,
-    reviewCount: 41,
+    rating: 0,
+    reviewCount: 0,
     stock: 60,
     image: "/products/tinnitus-relief-ear-drops/1.jpg",
     gallery: [

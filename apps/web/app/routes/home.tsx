@@ -1,273 +1,350 @@
 import { Link } from "react-router";
+import { responsive } from "~/lib/image";
 import type { Route } from "./+types/home";
-import { getFeatured } from "@lux/core/catalog";
+import { getAllProducts } from "@lux/core/catalog";
 import { CATEGORIES } from "@lux/core/products";
 import { formatINR } from "@lux/core/format";
-import { FEATURED_TESTIMONIALS } from "@lux/core/reviews";
+import { latestReviews, reviewMonth } from "@lux/core/reviews";
 import { GENERAL_FAQS } from "@lux/core/faqs";
+import { FREE_SHIP_THRESHOLD } from "@lux/core/shipping";
+import { SITE, whatsappConfigured, whatsappDisplay } from "@lux/core/site";
+import type { CategoryId } from "@lux/core/types";
 import { faqLd } from "~/lib/seo";
 import { pageMeta } from "~/lib/meta";
 import ProductCard from "~/components/product-card";
 import Stars from "~/components/stars";
 import FaqList from "~/components/faq";
 import JsonLd from "~/components/json-ld";
-import { ArrowRightIcon, LeafIcon, SparkleIcon, ShieldIcon } from "@lux/ui/icons";
+import HeroSeeds from "~/components/hero-seeds";
+import { ArrowRightIcon, WhatsAppIcon } from "@lux/ui/icons";
+
+const HERO_SLUG = "pomegranate-night-cream-retinol-bakuchiol";
+const CATEGORY_ORDER: CategoryId[] = ["skincare", "haircare", "homecare", "wellness"];
 
 export async function loader() {
-  return { featured: await getFeatured() };
+  const all = await getAllProducts();
+  const hero = all.find((p) => p.slug === HERO_SLUG) ?? all[0];
+  // Featured first, topped up from the rest so the row is always full.
+  const featured = [...all.filter((p) => p.featured), ...all.filter((p) => !p.featured)].slice(0, 4);
+  const categories = CATEGORY_ORDER.map((id) => {
+    const items = all.filter((p) => p.category === id);
+    return { id, count: items.length, image: items[0]?.image };
+  }).filter((c) => c.count > 0);
+  const names = new Map(all.map((p) => [p.slug, p.name]));
+  const reviews = latestReviews(3).map((r) => ({ ...r, productName: names.get(r.slug) }));
+  return { hero, featured, categories, reviews, total: all.length };
 }
 
 export const meta: Route.MetaFunction = () => pageMeta({ path: "/" });
 
-const CATEGORY_ORDER = ["skincare", "haircare", "homecare"] as const;
+const INGREDIENTS = [
+  {
+    name: "Pomegranate seed oil",
+    inci: "Punica granatum seed oil",
+    body: "Cold-pressed from the seeds. Naturally rich in punicic acid, an omega-5 fatty acid.",
+  },
+  {
+    name: "Retinol",
+    inci: "Encapsulated",
+    body: "A form of vitamin A, held in capsules so it releases slowly through the night.",
+  },
+  {
+    name: "Bakuchiol",
+    inci: "From babchi seeds",
+    body: "A plant-derived ingredient used alongside retinol in gentler night formulas.",
+  },
+  {
+    name: "Niacinamide + squalane",
+    inci: "Vitamin B3, light oil",
+    body: "Niacinamide supports the skin barrier; squalane holds moisture in overnight.",
+  },
+];
+
+const PROMISES = [
+  { title: "Cash on Delivery", body: "Pay when it reaches your door." },
+  { title: "Delivered in 3–7 days", body: `Free on orders over ${formatINR(FREE_SHIP_THRESHOLD)}.` },
+  { title: "7-day returns", body: "On unopened packs." },
+  { title: "Secure payments", body: "UPI, cards and net banking via Cashfree." },
+];
 
 export default function HomePage({ loaderData }: Route.ComponentProps) {
-  const { featured } = loaderData;
+  const { hero, featured, categories, reviews, total } = loaderData;
 
   return (
     <>
       <JsonLd data={faqLd(GENERAL_FAQS)} />
-      {/* ---------------------------------------------------------- HERO */}
-      <section className="relative overflow-hidden bg-cream">
-        <div className="mx-auto grid max-w-7xl items-center gap-12 px-4 py-16 sm:px-6 md:grid-cols-2 md:py-24">
-          <div className="relative z-10">
-            <p className="eyebrow animate-fade-up text-primary">
-              Skin · Hair · Home
-            </p>
-            <h1
-              className="animate-fade-up mt-4 text-balance font-display text-5xl leading-[1.02] text-ink sm:text-6xl lg:text-7xl"
-              style={{ animationDelay: "0.05s" }}
-            >
-              Quiet luxury for
-              <span className="block italic text-primary">skin, hair & home.</span>
+
+      {/* ------------------------------------------------------------ HERO */}
+      <section className="relative isolate overflow-hidden">
+        <div
+          aria-hidden
+          className="absolute inset-0 -z-10 bg-[radial-gradient(60%_55%_at_75%_40%,var(--color-sage),transparent_70%)]"
+        />
+        <HeroSeeds className="absolute inset-0 -z-10" />
+
+        <div className="mx-auto grid max-w-7xl items-center gap-8 px-4 pb-14 pt-8 sm:px-6 md:min-h-[min(84svh,52rem)] md:grid-cols-[1.05fr_1fr] md:gap-12 md:py-16">
+          <div>
+            <h1 className="animate-rise text-hero text-ink">
+              The pomegranate <span className="text-primary">night cream.</span>
             </h1>
             <p
-              className="animate-fade-up mt-6 max-w-md text-lg text-muted"
+              className="animate-rise mt-5 max-w-[34ch] text-lg leading-relaxed text-muted sm:text-xl"
               style={{ animationDelay: "0.12s" }}
             >
-              A handpicked edit of skincare, haircare and home care —
-              pomegranate night creams, rosemary hair-growth shampoo and
-              effortless home essentials. Tried, trusted, shipped across India.
+              Retinol and bakuchiol in a pomegranate seed oil base. Our own label, sent from
+              Bhavnagar to anywhere in India.
             </p>
-            <div
-              className="animate-fade-up mt-9 flex flex-wrap items-center gap-4"
-              style={{ animationDelay: "0.2s" }}
-            >
-              <Link
-                to="/shop"
-                className="inline-flex items-center gap-2 rounded-full bg-primary px-7 py-3.5 text-sm font-medium text-cream shadow-soft transition-all duration-200 hover:bg-primary-dark active:scale-95"
+            {hero ? (
+              <div
+                className="animate-rise mt-8 flex flex-wrap items-center gap-3"
+                style={{ animationDelay: "0.22s" }}
               >
-                Shop the collection <ArrowRightIcon size={18} />
-              </Link>
-              <Link
-                to="/shop?category=skincare"
-                className="inline-flex items-center gap-2 rounded-full border border-ink/15 px-7 py-3.5 text-sm font-medium text-ink transition-colors hover:border-primary hover:text-primary"
-              >
-                Explore skincare
-              </Link>
-            </div>
-          </div>
-
-          {/* hero product */}
-          <div
-            className="animate-fade-up relative mx-auto w-full max-w-md"
-            style={{ animationDelay: "0.15s" }}
-          >
-            <div className="absolute inset-6 -rotate-3 rounded-[2rem] border border-gold/40" aria-hidden />
-            <div className="relative aspect-square overflow-hidden rounded-[2rem] bg-cream-dark shadow-lift">
-              {/* Above-the-fold hero / LCP — no lazy loading */}
-              <img
-                src="/products/pomegranate-night-cream-retinol-bakuchiol/1.jpg"
-                alt="Pomegranate Youth Renewal Night Cream"
-                decoding="async"
-                className="absolute inset-0 h-full w-full object-cover"
-              />
-            </div>
-            <div className="absolute -bottom-5 left-6 rounded-2xl bg-cream px-5 py-3 shadow-lift">
-              <p className="text-xs text-muted">Bestseller</p>
-              <p className="font-display text-lg leading-tight">Night Cream</p>
-              <p className="text-sm font-semibold text-primary">{formatINR(699)}</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* ------------------------------------------------------- FEATURED */}
-      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6">
-        <div className="flex items-end justify-between gap-4">
-          <div>
-            <p className="eyebrow text-muted">Loved by you</p>
-            <h2 className="mt-2 font-display text-3xl sm:text-4xl">Bestsellers</h2>
-          </div>
-          <Link
-            to="/shop"
-            className="hidden items-center gap-1.5 text-sm text-ink transition-colors hover:text-primary sm:inline-flex"
-          >
-            View all <ArrowRightIcon size={16} />
-          </Link>
-        </div>
-
-        <div className="mt-10 grid grid-cols-2 gap-x-6 gap-y-10 md:grid-cols-4">
-          {featured.map((product) => (
-            <ProductCard key={product.slug} product={product} />
-          ))}
-        </div>
-      </section>
-
-      {/* ----------------------------------------------------- CATEGORIES */}
-      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6">
-        <div className="text-center">
-          <p className="eyebrow text-muted">Shop by need</p>
-          <h2 className="mt-2 font-display text-3xl sm:text-4xl">Categories</h2>
-        </div>
-        <div className="mt-10 grid gap-6 sm:grid-cols-3">
-          {CATEGORY_ORDER.map((id) => {
-            const cat = CATEGORIES[id];
-            return (
-              <Link
-                key={id}
-                to={`/shop?category=${id}`}
-                className="group rounded-card border border-line bg-cream p-8 transition-all duration-300 hover:-translate-y-1 hover:shadow-soft"
-              >
-                <h3 className="font-display text-2xl text-ink">{cat.name}</h3>
-                <p className="mt-2 text-sm text-muted">{cat.blurb}</p>
-                <span className="mt-5 inline-flex items-center gap-1.5 text-sm font-medium text-primary">
-                  Shop now{" "}
+                <Link
+                  to={`/products/${hero.slug}`}
+                  viewTransition
+                  className="group inline-flex min-h-12 items-center gap-2 rounded-full bg-primary px-7 text-sm font-medium text-cream transition-colors duration-300 hover:bg-primary-dark"
+                >
+                  Shop the night cream · {formatINR(hero.price)}
                   <ArrowRightIcon
-                    size={16}
-                    className="transition-transform group-hover:translate-x-1"
+                    size={18}
+                    className="transition-transform duration-300 group-hover:translate-x-1"
                   />
-                </span>
-              </Link>
-            );
-          })}
+                </Link>
+                <Link
+                  to="/shop"
+                  viewTransition
+                  className="inline-flex min-h-12 items-center rounded-full px-1 text-sm font-medium text-ink underline decoration-ink/25 sm:px-5 underline-offset-4 transition-colors hover:decoration-primary"
+                >
+                  See all {total} products
+                </Link>
+              </div>
+            ) : null}
+          </div>
+
+          {hero ? (
+            <Link
+              to={`/products/${hero.slug}`}
+              viewTransition
+              className="group relative mx-auto block w-full max-w-[34rem]"
+            >
+              <div className="animate-unveil relative aspect-square overflow-hidden rounded-[1.75rem] bg-cream-dark shadow-lift">
+                <img
+                  src={hero.image}
+                  {...responsive(hero.image, "(min-width: 1024px) 34rem, 92vw")}
+                  alt={`${hero.name} jars on a pale grey surface`}
+                  width={1000}
+                  height={1000}
+                  fetchPriority="high"
+                  decoding="async"
+                  className="absolute inset-0 h-full w-full object-cover transition-transform duration-[1.4s] ease-[var(--ease-out-expo)] group-hover:scale-[1.03]"
+                />
+              </div>
+              <div
+                className="animate-rise absolute -bottom-5 left-4 right-4 flex items-center justify-between gap-4 rounded-2xl bg-cream/95 px-5 py-4 shadow-soft backdrop-blur sm:left-6 sm:right-auto sm:min-w-72"
+                style={{ animationDelay: "0.6s" }}
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">{hero.name}</p>
+                  <p className="text-sm tabular-nums text-muted">{formatINR(hero.price)}</p>
+                </div>
+                <ArrowRightIcon size={18} className="shrink-0 text-primary" />
+              </div>
+            </Link>
+          ) : null}
         </div>
       </section>
 
-      {/* ------------------------------------------------- BEFORE / AFTER */}
-      <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6">
-        <div className="grid items-center gap-10 md:grid-cols-2">
-          <div>
-            <p className="eyebrow text-muted">Real results</p>
-            <h2 className="mt-2 font-display text-3xl sm:text-4xl">
-              See the difference
-            </h2>
-            <p className="mt-4 max-w-md text-muted">
-              Skincare and haircare reward consistency. Used regularly over 6–8
-              weeks, these are the kinds of products people stick with — and
-              that&apos;s the difference good ingredients make.
-            </p>
+      {/* -------------------------------------------------------- PROMISES */}
+      <section aria-label="Delivery and payment" className="border-y border-line">
+        <ul className="mx-auto grid max-w-7xl grid-cols-2 gap-px bg-line lg:grid-cols-4">
+          {PROMISES.map((p) => (
+            <li key={p.title} className="bg-cream px-4 py-6 sm:px-6">
+              <p className="font-medium">{p.title}</p>
+              <p className="mt-1 text-sm text-muted">{p.body}</p>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      {/* ------------------------------------------------------- THE RANGE */}
+      {featured.length ? (
+        <section className="mx-auto max-w-7xl px-4 py-20 sm:px-6 md:py-28">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <h2 className="text-section max-w-[16ch]">Start with these</h2>
             <Link
               to="/shop"
-              className="mt-6 inline-flex items-center gap-2 rounded-full bg-primary px-7 py-3.5 text-sm font-medium text-cream transition-colors hover:bg-primary-dark active:scale-95"
+              viewTransition
+              className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-ink transition-colors hover:text-primary"
             >
-              Start your ritual <ArrowRightIcon size={18} />
+              Shop all {total} <ArrowRightIcon size={16} />
             </Link>
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            {[
-              { label: "Before", src: "/before.png" },
-              { label: "After", src: "/after.png" },
-            ].map(({ label, src }) => (
-              <figure
-                key={label}
-                className="relative aspect-[5/4] overflow-hidden rounded-card border border-line bg-cream-dark"
-              >
-                <img
-                  src={src}
-                  alt={`${label} — skincare and haircare results come with consistent use`}
-                  loading="lazy"
-                  decoding="async"
-                  className="absolute inset-0 h-full w-full object-cover"
-                />
-              </figure>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ---------------------------------------------------- TESTIMONIALS */}
-      <section className="bg-cream-dark">
-        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6">
-          <div className="text-center">
-            <p className="eyebrow text-muted">What customers say</p>
-            <h2 className="mt-2 font-display text-3xl sm:text-4xl">
-              Loved across India
-            </h2>
-          </div>
-          <div className="mt-10 grid gap-6 md:grid-cols-3">
-            {FEATURED_TESTIMONIALS.map((t) => (
-              <figure
-                key={t.author}
-                className="rounded-card border border-line bg-cream p-6 shadow-soft"
-              >
-                <Stars rating={t.rating} showNumber={false} size={15} />
-                <blockquote className="mt-3 font-display text-lg leading-snug">
-                  "{t.title}"
-                </blockquote>
-                <p className="mt-2 text-sm leading-relaxed text-muted">
-                  {t.body}
-                </p>
-                <figcaption className="mt-4 text-sm">
-                  <span className="font-medium">{t.author}</span>
-                  <span className="text-muted"> · {t.product}</span>
-                </figcaption>
-              </figure>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ------------------------------------------------------- THE EDIT */}
-      <section className="grain relative overflow-hidden bg-primary text-cream">
-        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6">
-          <div className="max-w-2xl">
-            <p className="eyebrow text-gold-light">Why Luxeris</p>
-            <h2 className="mt-3 font-display text-3xl sm:text-4xl">
-              Chosen with care, recommended honestly.
-            </h2>
-          </div>
-          <div className="mt-12 grid gap-10 sm:grid-cols-3">
-            {[
-              {
-                icon: SparkleIcon,
-                title: "Proven actives",
-                body: "We look for products built on proven actives — retinol, bakuchiol, niacinamide — not empty claims.",
-              },
-              {
-                icon: LeafIcon,
-                title: "Plant-forward",
-                body: "Pomegranate and rosemary botanicals, front and centre.",
-              },
-              {
-                icon: ShieldIcon,
-                title: "Made for India",
-                body: "Fairly priced, COD available, and shipped to your door nationwide.",
-              },
-            ].map(({ icon: Icon, title, body }) => (
-              <div key={title}>
-                <Icon size={28} className="text-gold-light" />
-                <h3 className="mt-4 font-display text-xl">{title}</h3>
-                <p className="mt-2 text-sm text-cream/80">{body}</p>
+          <div className="mt-10 grid grid-cols-2 gap-x-4 gap-y-12 sm:gap-x-6 md:grid-cols-4">
+            {featured.map((product) => (
+              <div key={product.slug} className="reveal flex">
+                <ProductCard product={product} />
               </div>
             ))}
           </div>
+        </section>
+      ) : null}
+
+      {/* ----------------------------------------------- INSIDE THE JAR */}
+      {hero ? (
+        <section className="relative overflow-hidden bg-primary text-cream">
+          <div className="mx-auto grid max-w-7xl gap-12 px-4 py-20 sm:px-6 md:grid-cols-[0.9fr_1.1fr] md:gap-16 md:py-28">
+            <div className="md:sticky md:top-32 md:self-start">
+              <h2 className="text-section">What goes into the night cream</h2>
+              <p className="mt-5 max-w-[42ch] leading-relaxed text-cream/85">
+                Four ingredients do most of the work. The full list is printed on every pack and
+                on the product page, in order of quantity.
+              </p>
+              <Link
+                to={`/products/${hero.slug}`}
+                viewTransition
+                className="mt-8 inline-flex min-h-12 items-center gap-2 rounded-full bg-cream px-7 text-sm font-medium text-primary transition-transform duration-300 hover:scale-[1.02]"
+              >
+                Read the full ingredient list <ArrowRightIcon size={18} />
+              </Link>
+            </div>
+
+            <dl className="divide-y divide-cream/20 border-y border-cream/20">
+              {INGREDIENTS.map((ing) => (
+                <div key={ing.name} className="reveal grid gap-2 py-7 sm:grid-cols-[1fr_1.3fr] sm:gap-8">
+                  <dt>
+                    <span className="block font-display text-3xl leading-tight">{ing.name}</span>
+                    <span className="mt-1 block text-sm text-cream/70">{ing.inci}</span>
+                  </dt>
+                  <dd className="leading-relaxed text-cream/90 sm:pt-1.5">{ing.body}</dd>
+                </div>
+              ))}
+              <p className="py-6 text-sm text-cream/80">
+                New to retinol? Start with 3 nights a week, and wear sunscreen every morning.
+              </p>
+            </dl>
+          </div>
+        </section>
+      ) : null}
+
+      {/* ------------------------------------------------------ CATEGORIES */}
+      {categories.length ? (
+        <section className="mx-auto max-w-7xl px-4 py-20 sm:px-6 md:py-28">
+          <h2 className="text-section">Shop by shelf</h2>
+          <div className="mt-10 grid grid-cols-2 gap-4 sm:gap-6 lg:grid-cols-4">
+            {categories.map((c) => (
+              <Link
+                key={c.id}
+                to={`/shop?category=${c.id}`}
+                viewTransition
+                className="reveal group block"
+              >
+                <div className="relative aspect-square overflow-hidden rounded-card bg-cream-dark">
+                  {c.image ? (
+                    <img
+                      src={c.image}
+                      {...responsive(c.image, "(min-width: 1024px) 22vw, 45vw")}
+                      alt=""
+                      width={600}
+                      height={600}
+                      loading="lazy"
+                      decoding="async"
+                      className="absolute inset-0 h-full w-full object-cover transition-transform duration-700 ease-[var(--ease-out-quint)] group-hover:scale-[1.05]"
+                    />
+                  ) : null}
+                </div>
+                <div className="mt-3 flex items-baseline justify-between gap-2">
+                  <h3 className="font-display text-xl sm:text-2xl">{CATEGORIES[c.id].name}</h3>
+                  <span className="text-sm tabular-nums text-muted">{c.count}</span>
+                </div>
+                <p className="mt-1 text-sm text-muted">{CATEGORIES[c.id].blurb}</p>
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {/* -------------------------------------------- REVIEWS / NEW LABEL */}
+      <section className="bg-cream-dark">
+        <div className="mx-auto max-w-7xl px-4 py-20 sm:px-6 md:py-28">
+          {reviews.length ? (
+            <>
+              <h2 className="text-section">From people who've used it</h2>
+              <ul className="mt-10 grid gap-x-10 gap-y-12 md:grid-cols-3">
+                {reviews.map((r, i) => (
+                  <li key={`${r.slug}-${r.author}-${i}`} className="reveal">
+                    <Stars rating={r.rating} showNumber={false} size={15} />
+                    <blockquote className="mt-4 font-display text-2xl leading-snug">
+                      {r.body}
+                    </blockquote>
+                    <p className="mt-4 text-sm text-muted">
+                      <span className="font-medium text-ink">{r.author}</span>
+                      {r.city ? `, ${r.city}` : ""} · {reviewMonth(r.date)}
+                      {r.productName ? (
+                        <>
+                          {" · "}
+                          <Link to={`/products/${r.slug}`} className="underline underline-offset-2 hover:text-primary">
+                            {r.productName}
+                          </Link>
+                        </>
+                      ) : null}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : (
+            <div className="grid gap-10 md:grid-cols-[1.2fr_1fr] md:items-end">
+              <div>
+                <h2 className="text-section max-w-[18ch]">A new label, so no reviews yet.</h2>
+                <p className="mt-5 max-w-[52ch] text-lg leading-relaxed text-muted">
+                  We'd rather show you nothing than make something up. As customers send us
+                  their reviews, they'll appear here and on each product, in their own words.
+                </p>
+              </div>
+              {whatsappConfigured ? (
+                <div className="md:justify-self-end">
+                  <p className="text-muted">Questions before you order?</p>
+                  <a
+                    href={`https://wa.me/${SITE.whatsapp}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-3 inline-flex min-h-12 items-center gap-2.5 rounded-full bg-ink px-6 text-sm font-medium text-cream transition-colors hover:bg-primary"
+                  >
+                    <WhatsAppIcon size={18} /> WhatsApp {whatsappDisplay}
+                  </a>
+                </div>
+              ) : null}
+            </div>
+          )}
         </div>
       </section>
 
+      {/* ---------------------------------------------------------- ORDER */}
+      <section className="mx-auto max-w-7xl px-4 py-20 sm:px-6 md:py-28">
+        <h2 className="text-section">How your order reaches you</h2>
+        <ol className="mt-10 grid gap-10 md:grid-cols-3 md:gap-12">
+          {[
+            ["Order here", "Pay online, or choose Cash on Delivery and pay at your door."],
+            ["We pack and ship", "Sealed packs, sent from Bhavnagar. Delivery takes 3–7 business days."],
+            ["Track it", "With your order number on Track an order, or ask us on WhatsApp."],
+          ].map(([title, body], i) => (
+            <li key={title} className="reveal border-t border-ink pt-5">
+              <span className="font-display text-5xl tabular-nums text-primary">{i + 1}</span>
+              <h3 className="mt-3 font-display text-2xl">{title}</h3>
+              <p className="mt-2 max-w-[36ch] text-muted">{body}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
       {/* ------------------------------------------------------------ FAQ */}
-      <section className="mx-auto max-w-3xl px-4 py-16 sm:px-6">
-        <div className="text-center">
-          <p className="eyebrow text-muted">Good to know</p>
-          <h2 className="mt-2 font-display text-3xl sm:text-4xl">
-            Frequently asked
-          </h2>
-        </div>
-        <FaqList items={GENERAL_FAQS} className="mt-8" />
-        <p className="mt-6 text-center text-sm text-muted">
-          Still have a question?{" "}
-          <Link to="/contact" className="text-primary hover:underline">
-            Get in touch
+      <section className="mx-auto max-w-3xl px-4 pb-8 sm:px-6">
+        <h2 className="text-section text-center">Questions, answered</h2>
+        <FaqList items={GENERAL_FAQS} className="mt-10" />
+        <p className="mt-6 text-center text-muted">
+          Something else?{" "}
+          <Link to="/contact" className="font-medium text-primary underline-offset-4 hover:underline">
+            Ask us directly
           </Link>
           .
         </p>

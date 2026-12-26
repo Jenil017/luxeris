@@ -10,6 +10,7 @@ import { orders, orderItems, orderEvents, paymentIntents } from "./db/schema";
 import { getCashfreeOrder, getCashfreePaymentId } from "./cashfree";
 import { orderNumber } from "./orders";
 import { sendOrderConfirmation } from "./email";
+import { takeStock } from "./stock";
 import type { PricedLine } from "./pricing";
 
 /** The server-built checkout snapshot stashed when payment is started. */
@@ -108,21 +109,26 @@ export async function finalizeCashfreeOrder(
       .returning({ id: orders.id });
     createdId = order.id;
 
-    await db.insert(orderItems).values(
-      priced.lines.map((l) => ({
+    // Items, first timeline event and the stock draw commit together. Stock is
+    // taken even if it ran out mid-payment: the customer has already paid.
+    await db.batch([
+      db.insert(orderItems).values(
+        priced.lines.map((l) => ({
+          orderId: createdId,
+          slug: l.slug,
+          name: l.name,
+          variantLabel: l.variantLabel,
+          price: l.price,
+          qty: l.qty,
+        })),
+      ),
+      db.insert(orderEvents).values({
         orderId: createdId,
-        slug: l.slug,
-        name: l.name,
-        variantLabel: l.variantLabel,
-        price: l.price,
-        qty: l.qty,
-      })),
-    );
-    await db.insert(orderEvents).values({
-      orderId: createdId,
-      status: "confirmed",
-      note: "Order placed",
-    });
+        status: "confirmed",
+        note: "Order placed",
+      }),
+      ...takeStock(priced.lines),
+    ]);
   } catch (err) {
     // UNIQUE(gateway_order_id) race: the other path created it first. Re-read and
     // return that order rather than erroring.
