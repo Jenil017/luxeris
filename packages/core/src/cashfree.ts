@@ -1,8 +1,8 @@
-// Cashfree Payment Gateway (server-side). Uses the 2023-08-01 API.
+// Cashfree Payment Gateway (server-side). Uses the 2026-01-01 API (new accounts reject 2023-08-01 with a 401).
 // Docs: https://www.cashfree.com/docs/api-reference/payments
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-const API_VERSION = "2023-08-01";
+const API_VERSION = "2026-01-01";
 
 function apiBase() {
   return process.env.CASHFREE_ENV === "production"

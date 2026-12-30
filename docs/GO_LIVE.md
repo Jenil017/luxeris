@@ -18,7 +18,8 @@ Dev and prod share one database, so this applies to both. After it, open each pr
 1. **KYC + activation**: Cashfree dashboard → complete business KYC (sole proprietorship: PAN, bank account, GST if registered). Production keys appear only after activation.
 2. **Sandbox test first**: keep `CASHFREE_ENV=sandbox` with Test-mode keys in `apps/api/.dev.vars`, then place an online order on localhost with Cashfree's test cards/UPI. Check:
    - the order shows **Paid** in admin;
-   - cancelling it in admin, then **Refund via Cashfree**, shows Refunded.
+   - cancelling it in admin, then **Refund via Cashfree**, shows Refunded. Cashfree only accepts refund calls from whitelisted IPs (403 `ip_not_whitelisted`): for this local test add your machine's public IP under Test mode → Developers → IP Whitelisting.
+   - **Refunds in production:** the API runs on Workers, which has no fixed outbound IP, so the admin "Refund via Cashfree" button will be refused live. Refund from the Cashfree dashboard (Transactions → Orders → the order → Refund), then press **Record it** on the order in admin.
 3. **Whitelist the store domain**: Developers → Whitelisting → add the storefront domain (`lux-web…workers.dev` or your own). Production checkout refuses un-whitelisted domains.
 4. **Webhook**: Developers → Webhooks → add `<api>/webhooks/cashfree`, select Payment events. The signature is checked with your secret key; there is no extra token.
 5. **Production keys** (Developers → API Keys, Live mode):

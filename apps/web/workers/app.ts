@@ -24,7 +24,8 @@ const csp = [
   `frame-src 'self' https://sdk.cashfree.com https://*.cashfree.com`,
   `frame-ancestors 'none'`,
   `base-uri 'self'`,
-  `form-action 'self'`,
+  // The Cashfree SDK form-posts into its iframe (…/pg/view/sessions/checkout).
+  `form-action 'self' https://*.cashfree.com`,
   `object-src 'none'`,
   `worker-src 'self' blob:`,
   ...(isProd ? [`upgrade-insecure-requests`] : []),
