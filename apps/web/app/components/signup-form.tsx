@@ -10,14 +10,15 @@ import { normalizeIndianPhone } from "@lux/core/format";
 const inputClass =
   "mt-1.5 min-h-12 w-full rounded-xl border bg-cream px-4 text-base outline-none transition-colors focus:border-ink aria-invalid:border-berry sm:text-sm";
 
+// `error` comes back with a 200 (wrong or expired code, account exists): show it.
 type SignupState =
-  | { step: "details" }
-  | { step: "otp"; email: string; next: string; notice?: string }
+  | { step: "details"; error?: string }
+  | { step: "otp"; email: string; next: string; notice?: string; error?: string }
   | null;
 
 type SignupResponse =
-  | { step: "details" }
-  | { step: "otp"; email: string; next: string; notice?: string }
+  | { step: "details"; error?: string }
+  | { step: "otp"; email: string; next: string; notice?: string; error?: string }
   | { step: "done"; accessToken: string; refreshToken: string; next: string };
 
 export default function SignupForm({ next }: { next?: string }) {
@@ -73,15 +74,22 @@ export default function SignupForm({ next }: { next?: string }) {
           : "Save your details and track your orders."}
       </p>
 
-      {state?.step === "otp" && state.notice ? (
+      {state?.error ? (
+        <p role="alert" className="mt-6 rounded-lg bg-berry/10 px-3 py-2 text-sm text-berry">
+          {state.error}
+        </p>
+      ) : null}
+
+      {state?.step === "otp" && state.notice && !state.error ? (
         <p className="mt-6 rounded-lg bg-sage/40 px-3 py-2 text-sm text-primary">
           {state.notice}
         </p>
       ) : null}
 
       {onOtpStep ? (
-        /* Step 2 — OTP */
-        <form onSubmit={handleSubmit} className="mt-8 space-y-4">
+        /* Step 2 — OTP. Keyed so React mounts fresh inputs instead of reusing step 1's
+           (an uncontrolled input kept the typed email in the code box). */
+        <form key="otp" onSubmit={handleSubmit} className="mt-8 space-y-4">
           <input type="hidden" name="intent" value="verify" />
           <input type="hidden" name="email" value={state.email} />
           <input type="hidden" name="next" value={state.next} />
@@ -120,7 +128,7 @@ export default function SignupForm({ next }: { next?: string }) {
         </form>
       ) : (
         /* Step 1 — details */
-        <form onSubmit={handleSubmit} className="mt-8 space-y-4">
+        <form key="details" onSubmit={handleSubmit} className="mt-8 space-y-4">
           <input type="hidden" name="intent" value="start" />
           {next ? <input type="hidden" name="next" value={next} /> : null}
 

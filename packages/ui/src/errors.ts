@@ -29,7 +29,10 @@ const RATE_LIMITED = "Too many attempts. Please wait a minute and try again.";
 export function humanizeError(err: unknown, fallback = SERVER): string {
   if (!(err instanceof ApiError)) return fallback;
   if (err.status === 0) return OFFLINE;
-  if (err.status >= 500) return SERVER;
+  // A 5xx from our API carries a sentence written for users (Shiprocket's reason,
+  // "not connected yet"; crashes say only "Something went wrong"). A 5xx without
+  // one (Cloudflare, a proxy) gets the generic line.
+  if (err.status >= 500) return err.message || SERVER;
   if (err.status === 429) return RATE_LIMITED;
   return err.message || fallback;
 }
