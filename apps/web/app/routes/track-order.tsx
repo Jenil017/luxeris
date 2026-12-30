@@ -1,7 +1,8 @@
 import type { Route } from "./+types/track-order";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
-import { api, humanizeError } from "@lux/ui/api";
+import { api } from "@lux/ui/api";
+import { showError } from "@lux/ui/error-dialog";
 import { useSession } from "@lux/ui/session";
 import OrderTracker from "@lux/ui/order-tracker";
 import { STATUS_LABEL } from "@lux/core/orders";
@@ -40,12 +41,10 @@ const inputClass =
 
 function TrackOrderForm() {
   const [result, setResult] = useState<TrackResult | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setError(null);
     setResult(null);
     setPending(true);
     try {
@@ -55,9 +54,7 @@ function TrackOrderForm() {
       });
       setResult(data.result);
     } catch (err) {
-      setError(
-        humanizeError(err, "Something went wrong. Please try again."),
-      );
+      showError(err);
     } finally {
       setPending(false);
     }
@@ -98,9 +95,6 @@ function TrackOrderForm() {
         </button>
       </form>
 
-      {error ? (
-        <p role="alert" className="mt-6 rounded-lg bg-berry/10 px-4 py-3 text-sm text-berry">{error}</p>
-      ) : null}
 
       {result ? (
         <div className="mt-10 rounded-card border border-line p-6">

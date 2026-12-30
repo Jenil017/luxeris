@@ -4,10 +4,11 @@ import { useQueryClient } from "@tanstack/react-query";
 import { signOut } from "@lux/ui/api";
 import { useSession } from "@lux/ui/session";
 import { MenuIcon, XIcon } from "@lux/ui/icons";
-import { BoxIcon, ExternalIcon, GridIcon, LogOutIcon, ReceiptIcon, UsersIcon } from "../components/ui/icons";
+import { BoxIcon, ExternalIcon, GridIcon, ListIcon, LogOutIcon, ReceiptIcon, SettingsIcon, UsersIcon } from "../components/ui/icons";
 import { useModal } from "../components/ui/confirm-dialog";
 import { Spinner } from "../components/ui/button";
 import { cx, storeUrl } from "../lib";
+import { NotificationBell } from "../components/admin/notification-bell";
 
 export interface RouteHandle {
   title: string;
@@ -19,6 +20,8 @@ const NAV: { to: string; label: string; icon: ComponentType<{ size?: number }>; 
   { to: "/orders", label: "Orders", icon: ReceiptIcon },
   { to: "/products", label: "Products", icon: BoxIcon },
   { to: "/customers", label: "Customers", icon: UsersIcon },
+  { to: "/master-config", label: "Master config", icon: ListIcon },
+  { to: "/settings", label: "Settings", icon: SettingsIcon },
 ];
 
 const isActive = (pathname: string, item: (typeof NAV)[number]) =>
@@ -125,8 +128,9 @@ export default function Shell() {
       </a>
 
       <aside className="sticky top-0 hidden h-dvh print:hidden! flex-col border-r border-line bg-white lg:flex">
-        <div className="flex h-16 items-center px-5">
+        <div className="flex h-16 items-center justify-between pr-3 pl-5">
           <Wordmark />
+          <NotificationBell />
         </div>
         <SidebarBody />
       </aside>
@@ -143,6 +147,9 @@ export default function Shell() {
             <MenuIcon size={22} />
           </button>
           <Wordmark />
+          <div className="ml-auto">
+            <NotificationBell />
+          </div>
         </header>
 
         <main id="main" className="mx-auto w-full max-w-[1600px] px-4 py-5 sm:px-6 sm:py-6 lg:px-8 lg:py-8 print:max-w-none print:p-0">

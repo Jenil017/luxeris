@@ -1,5 +1,6 @@
 import Stars from "./stars";
-import { SITE, whatsappConfigured } from "@lux/core/site";
+import { hasWhatsapp, whatsappLink } from "@lux/core/store";
+import { useStore } from "~/lib/store";
 import { reviewMonth, type Review, type ReviewSummary } from "@lux/core/reviews";
 
 export default function Reviews({
@@ -11,9 +12,8 @@ export default function Reviews({
   summary: ReviewSummary | null;
   reviews: Review[];
 }) {
-  const askLink = whatsappConfigured
-    ? `https://wa.me/${SITE.whatsapp}?text=${encodeURIComponent(`Review for ${productName}: `)}`
-    : null;
+  const { whatsapp } = useStore();
+  const askLink = hasWhatsapp(whatsapp) ? whatsappLink(whatsapp, `Review for ${productName}: `) : null;
 
   return (
     <section id="reviews" aria-labelledby="reviews-title" className="mt-20 border-t border-line pt-12">

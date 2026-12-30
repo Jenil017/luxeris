@@ -74,7 +74,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           variantLabel: variant?.label,
           price: variant?.price ?? product.price,
           mrp: variant?.mrp ?? product.mrp,
-          maxQty: product.stock && product.stock > 0 ? product.stock : undefined,
           qty,
         };
         next.qty = Math.min(lineLimit(next), qty);

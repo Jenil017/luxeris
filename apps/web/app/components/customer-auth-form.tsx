@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { api, humanizeError } from "@lux/ui/api";
+import { api } from "@lux/ui/api";
+import { showError } from "@lux/ui/error-dialog";
 import { setTokens, type TokenPair } from "@lux/ui/session";
 import PasswordInput from "@lux/ui/password-input";
 import { safeNext } from "~/lib/safe-next";
@@ -16,14 +17,12 @@ export default function CustomerAuthForm({
   notice?: string;
 }) {
   const navigate = useNavigate();
-  const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
   const signupHref = `/signup${next ? `?next=${encodeURIComponent(next)}` : ""}`;
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setError(null);
     setPending(true);
     const fd = new FormData(e.currentTarget);
     const remember = fd.get("remember") === "on";
@@ -35,9 +34,7 @@ export default function CustomerAuthForm({
       setTokens(data, remember);
       navigate(safeNext(data.next) || "/account");
     } catch (err) {
-      setError(
-        humanizeError(err, "Something went wrong. Please try again."),
-      );
+      showError(err);
     } finally {
       setPending(false);
     }
@@ -96,12 +93,6 @@ export default function CustomerAuthForm({
           />
           Keep me signed in for 30 days
         </label>
-
-        {error ? (
-          <p role="alert" className="rounded-lg bg-berry/10 px-3 py-2 text-sm text-berry">
-            {error}
-          </p>
-        ) : null}
 
         <button
           type="submit"

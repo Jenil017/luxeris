@@ -9,7 +9,6 @@ import AddToCartButton from "./add-to-cart-button";
 export default function ProductCard({ product }: { product: Product }) {
   const href = `/products/${product.slug}`;
   const hasVariants = !!product.variants?.length;
-  const soldOut = product.stock === 0;
   const second = product.gallery?.[1];
   const reviews = summarize(getReviews(product.slug));
 
@@ -41,11 +40,7 @@ export default function ProductCard({ product }: { product: Product }) {
             className="absolute inset-0 hidden h-full w-full object-cover opacity-0 transition-opacity duration-500 [@media(hover:hover)]:block [@media(hover:hover)]:group-hover:opacity-100"
           />
         ) : null}
-        {soldOut ? (
-          <span className="absolute left-3 top-3 rounded-full bg-ink px-3 py-1 text-xs font-medium text-cream">
-            Sold out
-          </span>
-        ) : product.badges?.[0] ? (
+        {product.badges?.[0] ? (
           <span className="absolute left-3 top-3 rounded-full bg-cream px-3 py-1 text-xs font-medium text-ink">
             {product.badges[0]}
           </span>
@@ -68,11 +63,7 @@ export default function ProductCard({ product }: { product: Product }) {
         <div className="mt-auto pt-4">
           <Price price={product.price} mrp={product.mrp} size="sm" />
           <div className="mt-3">
-            {soldOut ? (
-              <span className="flex min-h-11 w-full items-center justify-center rounded-full border border-line text-sm text-muted">
-                Sold out
-              </span>
-            ) : hasVariants ? (
+            {hasVariants ? (
               <Link
                 to={href}
                 viewTransition

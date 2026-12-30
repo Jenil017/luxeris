@@ -1,7 +1,8 @@
 import type { Route } from "./+types/llms";
 import { getAllProducts } from "@lux/core/catalog";
-import { CATEGORIES } from "@lux/core/products";
 import { SITE } from "@lux/core/site";
+import { getCategories, getStore } from "@lux/core/settings";
+import { storeLocation } from "@lux/core/store";
 import { formatINR } from "@lux/core/format";
 import type { CategoryId } from "@lux/core/types";
 
@@ -10,6 +11,8 @@ import type { CategoryId } from "@lux/core/types";
 // Luxeris accurately, and so AI shopping agents can read the catalogue without
 // scraping.
 export async function loader(_: Route.LoaderArgs): Promise<Response> {
+  const [store, categories] = await Promise.all([getStore(), getCategories()]);
+  const categoryName = (id: string) => categories.find((c) => c.id === id)?.name ?? id;
   const products = await getAllProducts();
   const byCategory = (cat: CategoryId) =>
     products.filter((p) => p.category === cat);
@@ -22,10 +25,10 @@ export async function loader(_: Route.LoaderArgs): Promise<Response> {
     ``,
     `- Website: ${SITE.url}`,
     `- Type: Curated e-commerce store (reseller, not a manufacturer)`,
-    `- Based in: ${SITE.location}, India (sole proprietorship)`,
+    `- Based in: ${storeLocation(store)}, India`,
     `- Ships: Across India (nationwide)`,
     `- Payment: Cash on Delivery + online via Cashfree (UPI, cards, net banking, wallets)`,
-    `- Shipping: Free over ₹600; flat ₹50 below that. Dispatch in 1–2 business days; delivery in 3–7 business days.`,
+    `- Shipping: Free over ₹${store.freeShipThreshold}; flat ₹${store.shippingFee} below that. Dispatch in 1–2 business days; delivery in 3–7 business days.`,
     `- Returns: Unopened items within 7 days; report damaged/wrong items within 48 hours; refunds in 5–7 business days.`,
     `- Support: WhatsApp, available 24/7 (reply within a few hours) — ${SITE.url}/contact`,
     ``,
@@ -42,11 +45,11 @@ export async function loader(_: Route.LoaderArgs): Promise<Response> {
     `## Categories`,
   ];
 
-  for (const id of Object.keys(CATEGORIES) as CategoryId[]) {
+  for (const { id, name, blurb } of categories) {
     const items = byCategory(id);
     if (!items.length) continue;
     lines.push(
-      `- ${CATEGORIES[id].name}: ${CATEGORIES[id].blurb} (${SITE.url}/shop?category=${id})`,
+      `- ${name}: ${blurb} (${SITE.url}/shop?category=${id})`,
     );
   }
 
@@ -57,7 +60,7 @@ export async function loader(_: Route.LoaderArgs): Promise<Response> {
         ? `${formatINR(p.price)} (MRP ${formatINR(p.mrp)})`
         : formatINR(p.price);
     lines.push(
-      `- [${p.name}](${SITE.url}/products/${p.slug}) — ${CATEGORIES[p.category].name} · ${price} · ${inStock(p.stock) ? "In stock" : "Out of stock"}. ${p.shortDescription}`,
+      `- [${p.name}](${SITE.url}/products/${p.slug}) — ${categoryName(p.category)} · ${price} · ${inStock(p.stock) ? "In stock" : "Ships in a few days"}. ${p.shortDescription}`,
     );
   }
 

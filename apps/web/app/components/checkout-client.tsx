@@ -5,8 +5,10 @@ import { useCart } from "~/components/cart-context";
 import { formatINR, normalizeIndianPhone } from "@lux/core/format";
 import { couponDiscount, findCoupon, type Coupon } from "@lux/core/coupons";
 import { ShieldIcon } from "@lux/ui/icons";
-import { shippingFor } from "@lux/core/shipping";
+import { codWithinLimit, shippingFor, STATE_NAMES } from "@lux/core/store";
+import { useStore } from "~/lib/store";
 import { api, ApiError } from "@lux/ui/api";
+import { showError } from "@lux/ui/error-dialog";
 
 interface CashfreeCheckoutOptions {
   paymentSessionId: string;
@@ -48,50 +50,57 @@ const EMPTY_FORM = {
 };
 
 export type CheckoutInitial = Partial<typeof EMPTY_FORM>;
+/** Which payment methods the API accepts for this customer (from /account/checkout). */
+export type PaymentOptions = { online: boolean; cod: boolean };
+type PayMethod = "cashfree" | "cod";
+/** GET /cashfree/orders/:id — where an online payment stands, verified with Cashfree. */
+export type CashfreeStatus =
+  | { state: "paid"; number: number }
+  | { state: "pending" }
+  | { state: "failed" }
+  | { state: "review" };
 type FormField = keyof typeof EMPTY_FORM;
 type FieldError = { field: FormField; message: string };
 
-const INDIAN_STATES = [
-  "Andaman and Nicobar Islands", "Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar",
-  "Chandigarh", "Chhattisgarh", "Dadra and Nagar Haveli and Daman and Diu", "Delhi", "Goa",
-  "Gujarat", "Haryana", "Himachal Pradesh", "Jammu and Kashmir", "Jharkhand", "Karnataka",
-  "Kerala", "Ladakh", "Lakshadweep", "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya",
-  "Mizoram", "Nagaland", "Odisha", "Puducherry", "Punjab", "Rajasthan", "Sikkim",
-  "Tamil Nadu", "Telangana", "Tripura", "Uttar Pradesh", "Uttarakhand", "West Bengal",
-];
 
-
-export default function CheckoutClient({ initial }: { initial?: CheckoutInitial }) {
+export default function CheckoutClient({ initial, payments }: { initial?: CheckoutInitial; payments: PaymentOptions }) {
   const navigate = useNavigate();
   const { lines, subtotal, hydrated, clear } = useCart();
+  const store = useStore();
   const [form, setForm] = useState({ ...EMPTY_FORM, ...initial });
-  const [method, setMethod] = useState<"cashfree" | "cod">("cashfree");
+  const [method, setMethod] = useState<PayMethod>(payments.online ? "cashfree" : "cod");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [fieldError, setFieldError] = useState<FieldError | null>(null);
   const [couponInput, setCouponInput] = useState("");
   const [coupon, setCoupon] = useState<Coupon | null>(null);
   const [couponMsg, setCouponMsg] = useState<string | null>(null);
+
+  const discount = coupon ? couponDiscount(coupon, subtotal) : 0;
+  const baseShipping = shippingFor(subtotal, store);
+  const shipping = coupon?.type === "shipping" ? 0 : baseShipping;
+  const total = Math.max(0, subtotal - discount) + shipping;
+
+  // The method actually used: the chosen one while it's allowed, else the other, else none.
+  const codOverLimit = payments.cod && !codWithinLimit(total, store);
+  const allowed = (m: PayMethod) => (m === "cod" ? payments.cod && !codOverLimit : payments.online);
+  const other: PayMethod = method === "cod" ? "cashfree" : "cod";
+  const pay: PayMethod | null = allowed(method) ? method : allowed(other) ? other : null;
+
   // Courier check for the pincode. Advisory only: null (unknown) never blocks an order.
   // Keyed by pincode + method so a stale answer is never shown for a newer pincode.
-  const deliveryKey = `${form.pincode}:${method}`;
+  const deliveryKey = `${form.pincode}:${pay}`;
   const [checked, setChecked] = useState<{ key: string; serviceable: boolean | null; etaDays?: number | null } | null>(null);
   const delivery = checked?.key === deliveryKey ? checked : null;
   useEffect(() => {
     if (!/^\d{6}$/.test(form.pincode)) return;
     let live = true;
-    api<{ serviceable: boolean | null; etaDays?: number | null }>(`/shipping/check?pincode=${form.pincode}&cod=${method === "cod" ? 1 : 0}`)
-      .then((r) => live && setChecked({ key: `${form.pincode}:${method}`, ...r }))
+    api<{ serviceable: boolean | null; etaDays?: number | null }>(`/shipping/check?pincode=${form.pincode}&cod=${pay === "cod" ? 1 : 0}`)
+      .then((r) => live && setChecked({ key: `${form.pincode}:${pay}`, ...r }))
       .catch(() => {});
     return () => {
       live = false;
     };
-  }, [form.pincode, method]);
-
-  const discount = coupon ? couponDiscount(coupon, subtotal) : 0;
-  const baseShipping = shippingFor(subtotal);
-  const shipping = coupon?.type === "shipping" ? 0 : baseShipping;
-  const total = Math.max(0, subtotal - discount) + shipping;
+  }, [form.pincode, pay]);
 
   // One checkout_start per visit to the page, once the bag is known.
   const started = useRef(false);
@@ -151,27 +160,27 @@ export default function CheckoutClient({ initial }: { initial?: CheckoutInitial 
     return null;
   }
 
-  async function saveOrder(cashfreeOrderId?: string): Promise<number> {
+  /** COD, or the demo online checkout outside production (paid orders come from the Cashfree status check). */
+  async function saveOrder(paymentMethod: PayMethod): Promise<number> {
     const data = await api<{ number: number }>("/orders", {
       body: {
         customer: form,
         items: lines.map((l) => ({ slug: l.slug, variantId: l.variantId, qty: l.qty })),
-        paymentMethod: method,
+        paymentMethod,
         couponCode: coupon?.code,
-        cashfree: cashfreeOrderId ? { orderId: cashfreeOrderId } : undefined,
       },
     });
     return data.number;
   }
 
-  function finishWith(orderNo: number, via: string) {
-    track({ name: "order_placed", value: total, paymentMethod: method });
+  function finishWith(orderNo: number, via: string, paymentMethod: PayMethod) {
+    track({ name: "order_placed", value: total, paymentMethod });
     clear();
     navigate(`/order-confirmation?method=${via}&order=${orderNo}`);
   }
 
   async function placeOrder() {
-    setError(null);
+    if (loading) return; // a double tap must never start two orders or payments
     const invalid = validate();
     setFieldError(invalid);
     if (invalid) {
@@ -179,13 +188,13 @@ export default function CheckoutClient({ initial }: { initial?: CheckoutInitial 
       requestAnimationFrame(() => document.getElementById(`co-${invalid.field}`)?.focus());
       return;
     }
-    if (lines.length === 0) return;
+    if (lines.length === 0 || !pay) return;
 
     setLoading(true);
     try {
-      if (method === "cod") {
-        const ref = await saveOrder();
-        finishWith(ref, "cod");
+      if (pay === "cod") {
+        const ref = await saveOrder("cod");
+        finishWith(ref, "cod", "cod");
         return;
       }
 
@@ -202,8 +211,8 @@ export default function CheckoutClient({ initial }: { initial?: CheckoutInitial 
       });
 
       if ("demo" in data && data.demo) {
-        const ref = await saveOrder();
-        finishWith(ref, "demo");
+        const ref = await saveOrder("cashfree");
+        finishWith(ref, "demo", "cashfree");
         return;
       }
 
@@ -220,20 +229,28 @@ export default function CheckoutClient({ initial }: { initial?: CheckoutInitial 
         redirectTarget: "_modal",
       });
 
-      if (result?.error) {
-        setError(result.error.message ?? "Payment was cancelled.");
+      // Never trust the window's own result: a UPI payment can still be PENDING
+      // when it closes, or paid after "cancel". Our server asks Cashfree.
+      const status = await api<CashfreeStatus>(`/cashfree/orders/${data.cfOrderId}`);
+      if (status.state === "paid") {
+        finishWith(status.number, "cashfree", "cashfree");
+        return;
+      }
+      if (status.state === "failed") {
+        showError(result?.error?.message ?? "The payment wasn't completed, and no money was taken. You can try again.", {
+          title: "Payment not completed",
+        });
         setLoading(false);
         return;
       }
-
-      const ref = await saveOrder(data.cfOrderId);
-      finishWith(ref, "cashfree");
+      // Pending or under review: the confirmation page keeps checking. The bag stays until it's paid.
+      navigate(`/order-confirmation?cf=${data.cfOrderId}`);
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         navigate("/login?next=/checkout");
         return;
       }
-      setError(err instanceof Error ? err.message : "Something went wrong.");
+      showError(err instanceof ApiError ? err : "We couldn't start the payment. Check your connection and try again.");
       setLoading(false);
     }
   }
@@ -351,7 +368,7 @@ export default function CheckoutClient({ initial }: { initial?: CheckoutInitial 
                   <option value="" disabled>
                     Choose state
                   </option>
-                  {INDIAN_STATES.map((st) => (
+                  {STATE_NAMES.map((st) => (
                     <option key={st} value={st}>
                       {st}
                     </option>
@@ -379,7 +396,7 @@ export default function CheckoutClient({ initial }: { initial?: CheckoutInitial 
                 ) : null}
                 {fieldError?.field !== "pincode" && delivery?.serviceable === false ? (
                   <span role="status" className="mt-1 block text-xs text-berry">
-                    {method === "cod" ? "Cash on delivery isn't available here. Choose online payment." : "Our couriers don't reach this pincode yet. Message us on WhatsApp."}
+                    {pay === "cod" ? "Cash on delivery isn't available here. Choose online payment." : "Our couriers don't reach this pincode yet. Message us on WhatsApp."}
                   </span>
                 ) : null}
               </label>
@@ -389,46 +406,61 @@ export default function CheckoutClient({ initial }: { initial?: CheckoutInitial 
           <section className="mt-10">
             <h2 className="font-display text-2xl">Payment</h2>
             <div className="mt-5 space-y-3">
-              <label
-                className={`flex cursor-pointer items-start gap-3 rounded-card border p-4 transition-colors ${
-                  method === "cashfree" ? "border-primary bg-sage/30" : "border-line"
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="payment"
-                  value="cashfree"
-                  className="mt-1 accent-primary"
-                  checked={method === "cashfree"}
-                  onChange={() => setMethod("cashfree")}
-                />
-                <span>
-                  <span className="block font-medium">Pay online (Cashfree)</span>
-                  <span className="block text-sm text-muted">
-                    UPI, cards, net banking and wallets, processed by Cashfree.
+              {payments.online ? (
+                <label
+                  className={`flex cursor-pointer items-start gap-3 rounded-card border p-4 transition-colors ${
+                    pay === "cashfree" ? "border-primary bg-sage/30" : "border-line"
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="payment"
+                    value="cashfree"
+                    className="mt-1 accent-primary"
+                    checked={pay === "cashfree"}
+                    onChange={() => setMethod("cashfree")}
+                  />
+                  <span>
+                    <span className="block font-medium">Pay online (Cashfree)</span>
+                    <span className="block text-sm text-muted">
+                      UPI, cards, net banking and wallets, processed by Cashfree.
+                    </span>
                   </span>
-                </span>
-              </label>
-              <label
-                className={`flex cursor-pointer items-start gap-3 rounded-card border p-4 transition-colors ${
-                  method === "cod" ? "border-primary bg-sage/30" : "border-line"
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="payment"
-                  value="cod"
-                  className="mt-1 accent-primary"
-                  checked={method === "cod"}
-                  onChange={() => setMethod("cod")}
-                />
-                <span>
-                  <span className="block font-medium">Cash on Delivery</span>
-                  <span className="block text-sm text-muted">
-                    Pay in cash when your order arrives.
+                </label>
+              ) : null}
+              {payments.cod ? (
+                <label
+                  className={`flex items-start gap-3 rounded-card border p-4 transition-colors ${
+                    pay === "cod" ? "border-primary bg-sage/30" : "border-line"
+                  } ${codOverLimit ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}
+                >
+                  <input
+                    type="radio"
+                    name="payment"
+                    value="cod"
+                    className="mt-1 accent-primary"
+                    checked={pay === "cod"}
+                    disabled={codOverLimit}
+                    aria-describedby="co-cod-hint"
+                    onChange={() => setMethod("cod")}
+                  />
+                  <span>
+                    <span className="block font-medium">Cash on Delivery</span>
+                    <span id="co-cod-hint" className="block text-sm text-muted">
+                      {codOverLimit
+                        ? `Available on orders up to ${formatINR(store.codMaxAmount)}.`
+                        : "Pay in cash when your order arrives."}
+                    </span>
                   </span>
-                </span>
-              </label>
+                </label>
+              ) : null}
+              {pay ? null : (
+                <p role="alert" className="rounded-card border border-line p-4 text-sm text-berry">
+                  {payments.cod
+                    ? `Online payment isn't available yet, and Cash on Delivery is limited to orders up to ${formatINR(store.codMaxAmount)}. Remove an item to continue, or message us on WhatsApp.`
+                    : "We can't take payment for this order right now. Please message us on WhatsApp to order."}
+                </p>
+              )}
             </div>
           </section>
         </form>
@@ -517,21 +549,15 @@ export default function CheckoutClient({ initial }: { initial?: CheckoutInitial 
               </div>
             </dl>
 
-            {error ? (
-              <p role="alert" className="mt-4 rounded-lg bg-berry/10 px-3 py-2.5 text-sm text-berry">
-                {error}
-              </p>
-            ) : null}
-
             <button
               type="submit"
               form="checkout-form"
-              disabled={loading || !hydrated}
+              disabled={loading || !hydrated || !pay}
               className="mt-5 flex min-h-12 w-full items-center justify-center rounded-full bg-primary px-6 text-sm font-medium text-cream transition-[background-color,transform] duration-300 hover:bg-primary-dark active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
             >
               {loading
                 ? "Processing…"
-                : method === "cod"
+                : pay !== "cashfree"
                   ? "Place order"
                   : `Pay ${formatINR(total)}`}
             </button>

@@ -4,7 +4,8 @@ import { Link } from "react-router";
 import { useCart } from "~/components/cart-context";
 import { formatINR } from "@lux/core/format";
 import { BagIcon, MinusIcon, PlusIcon, XIcon } from "@lux/ui/icons";
-import { shippingFor } from "@lux/core/shipping";
+import { shippingFor } from "@lux/core/store";
+import { useStore } from "~/lib/store";
 import { pageMeta } from "~/lib/meta";
 
 export const meta: Route.MetaFunction = () =>
@@ -12,6 +13,7 @@ export const meta: Route.MetaFunction = () =>
 
 export default function CartRoute() {
   const { lines, subtotal, mrpTotal, hydrated, updateQty, removeItem } = useCart();
+  const store = useStore();
 
   if (!hydrated) {
     return (
@@ -40,7 +42,7 @@ export default function CartRoute() {
   }
 
   const savings = mrpTotal - subtotal;
-  const shipping = shippingFor(subtotal);
+  const shipping = shippingFor(subtotal, store);
   const total = subtotal + shipping;
 
   return (

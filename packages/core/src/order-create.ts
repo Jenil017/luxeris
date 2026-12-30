@@ -4,14 +4,61 @@
 // the tab after paying. The first caller creates the order; the second is a
 // no-op that returns the same order number.
 import { waitUntil } from "cloudflare:workers";
-import { eq } from "drizzle-orm";
+import { and, count, eq, sql } from "drizzle-orm";
 import { db } from "./db";
-import { orders, orderItems, orderEvents, paymentIntents } from "./db/schema";
-import { getCashfreeOrder, getCashfreePaymentId } from "./cashfree";
+import { orders, orderItems, orderEvents, paymentIntents, type NewOrder } from "./db/schema";
+import { cashfreeConfigured, getCashfreeOrder, getCashfreePaymentId } from "./cashfree";
 import { orderNumber } from "./orders";
 import { sendOrderConfirmation } from "./email";
-import { takeStock } from "./stock";
+import { getStore } from "./settings";
+import { notifyOrderPlaced } from "./notify";
+import { alertLowStock, takeStock } from "./stock";
 import type { PricedLine } from "./pricing";
+
+/**
+ * Payment methods this customer may use. Checkout shows them; the API enforces
+ * them. The COD order-size cap is checked against the total (`codWithinLimit`).
+ */
+export async function paymentOptions(userId: number): Promise<{ online: boolean; cod: boolean }> {
+  // Outside production, online checkout runs in demo mode without gateway keys.
+  const online = cashfreeConfigured() || process.env.ENVIRONMENT !== "production";
+  const store = await getStore();
+  if (!store.codEnabled) return { online, cod: false };
+  if (!store.codRtoBlockAfter) return { online, cod: true };
+  const [{ returned }] = await db
+    .select({ returned: count() })
+    .from(orders)
+    .where(and(eq(orders.userId, userId), eq(orders.status, "rto")));
+  return { online, cod: returned < store.codRtoBlockAfter };
+}
+
+/**
+ * The order row, its items, the first timeline event and the stock draw in ONE
+ * batch, which libSQL runs as one transaction: a failure leaves nothing behind,
+ * never an order without items. Returns the new order's id.
+ */
+export async function insertOrder(values: NewOrder, lines: PricedLine[], actor: string): Promise<number> {
+  // The statements after the INSERT need its id. max(id) is this order's: the
+  // batch holds the write lock from that INSERT until it commits.
+  const orderId = sql`(select max("orders"."id") from "orders")`;
+  const [created] = await db.batch([
+    db.insert(orders).values(values).returning({ id: orders.id }),
+    db.insert(orderItems).values(
+      lines.map((l) => ({
+        orderId,
+        slug: l.slug,
+        name: l.name,
+        variantLabel: l.variantLabel,
+        variantKey: l.variantKey ?? null,
+        price: l.price,
+        qty: l.qty,
+      })),
+    ),
+    db.insert(orderEvents).values({ orderId, status: "confirmed", note: "Order placed" }),
+    ...takeStock(lines, { orderId, actor }),
+  ]);
+  return created[0].id;
+}
 
 /** The server-built checkout snapshot stashed when payment is started. */
 export interface StoredCheckout {
@@ -84,9 +131,9 @@ export async function finalizeCashfreeOrder(
 
   let createdId: number;
   try {
-    const [order] = await db
-      .insert(orders)
-      .values({
+    // Stock is taken even if it ran out mid-payment: the customer has already paid.
+    createdId = await insertOrder(
+      {
         userId: intent.userId,
         status: "confirmed",
         paymentMethod: "cashfree",
@@ -105,33 +152,13 @@ export async function finalizeCashfreeOrder(
         couponCode: priced.appliedCoupon,
         gatewayOrderId: cfOrderId,
         gatewayPaymentId,
-      })
-      .returning({ id: orders.id });
-    createdId = order.id;
-
-    // Items, first timeline event and the stock draw commit together. Stock is
-    // taken even if it ran out mid-payment: the customer has already paid.
-    await db.batch([
-      db.insert(orderItems).values(
-        priced.lines.map((l) => ({
-          orderId: createdId,
-          slug: l.slug,
-          name: l.name,
-          variantLabel: l.variantLabel,
-          price: l.price,
-          qty: l.qty,
-        })),
-      ),
-      db.insert(orderEvents).values({
-        orderId: createdId,
-        status: "confirmed",
-        note: "Order placed",
-      }),
-      ...takeStock(priced.lines),
-    ]);
+      },
+      priced.lines,
+      `customer:${intent.userId}`,
+    );
   } catch (err) {
-    // UNIQUE(gateway_order_id) race: the other path created it first. Re-read and
-    // return that order rather than erroring.
+    // UNIQUE(gateway_order_id) race: the other path created it first (the whole
+    // batch rolled back here, so nothing half-written). Return that order.
     const [again] = await db
       .select({ id: orders.id })
       .from(orders)
@@ -154,6 +181,10 @@ export async function finalizeCashfreeOrder(
   }
 
   const number = orderNumber(createdId);
+  waitUntil(alertLowStock(priced.lines));
+  waitUntil(
+    notifyOrderPlaced({ id: createdId, total: priced.total, paymentMethod: "cashfree", customerName: customer.fullName, city: customer.city }),
+  );
   // Send the confirmation email after the response (only on fresh creation, so
   // it's never sent twice when the webhook and the return both fire).
   waitUntil(

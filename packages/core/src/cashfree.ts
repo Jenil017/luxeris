@@ -76,24 +76,23 @@ export async function getCashfreeOrder(orderId: string) {
   };
 }
 
-/** Returns the successful cf_payment_id for an order, if any. */
-export async function getCashfreePaymentId(
-  orderId: string,
-): Promise<string | null> {
+type CashfreePayment = { cf_payment_id?: string | number; payment_status?: string };
+
+/** Payment attempts on an order (SUCCESS | PENDING | FAILED | USER_DROPPED | ...); null if Cashfree can't be reached. */
+export async function getCashfreePayments(orderId: string): Promise<CashfreePayment[] | null> {
   try {
-    const res = await fetch(`${apiBase()}/orders/${orderId}/payments`, {
-      headers: headers(),
-    });
+    const res = await fetch(`${apiBase()}/orders/${orderId}/payments`, { headers: headers() });
     if (!res.ok) return null;
-    const payments = (await res.json()) as Array<{
-      cf_payment_id?: string | number;
-      payment_status?: string;
-    }>;
-    const success = payments.find((p) => p.payment_status === "SUCCESS");
-    return success?.cf_payment_id != null ? String(success.cf_payment_id) : null;
+    return (await res.json()) as CashfreePayment[];
   } catch {
     return null;
   }
+}
+
+/** Returns the successful cf_payment_id for an order, if any. */
+export async function getCashfreePaymentId(orderId: string): Promise<string | null> {
+  const success = (await getCashfreePayments(orderId))?.find((p) => p.payment_status === "SUCCESS");
+  return success?.cf_payment_id != null ? String(success.cf_payment_id) : null;
 }
 
 export type CashfreeRefundStatus = "SUCCESS" | "PENDING" | "CANCELLED" | "ONHOLD";

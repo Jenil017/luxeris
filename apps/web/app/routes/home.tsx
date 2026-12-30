@@ -2,13 +2,12 @@ import { Link } from "react-router";
 import { responsive } from "~/lib/image";
 import type { Route } from "./+types/home";
 import { getAllProducts } from "@lux/core/catalog";
-import { CATEGORIES } from "@lux/core/products";
+import { getCategories } from "@lux/core/settings";
 import { formatINR } from "@lux/core/format";
 import { latestReviews, reviewMonth } from "@lux/core/reviews";
 import { GENERAL_FAQS } from "@lux/core/faqs";
-import { FREE_SHIP_THRESHOLD } from "@lux/core/shipping";
-import { SITE, whatsappConfigured, whatsappDisplay } from "@lux/core/site";
-import type { CategoryId } from "@lux/core/types";
+import { hasWhatsapp, phoneDisplay, whatsappLink } from "@lux/core/store";
+import { useStore } from "~/lib/store";
 import { faqLd } from "~/lib/seo";
 import { pageMeta } from "~/lib/meta";
 import ProductCard from "~/components/product-card";
@@ -19,17 +18,18 @@ import HeroSeeds from "~/components/hero-seeds";
 import { ArrowRightIcon, WhatsAppIcon } from "@lux/ui/icons";
 
 const HERO_SLUG = "pomegranate-night-cream-retinol-bakuchiol";
-const CATEGORY_ORDER: CategoryId[] = ["skincare", "haircare", "homecare", "wellness"];
 
 export async function loader() {
-  const all = await getAllProducts();
+  const [all, cats] = await Promise.all([getAllProducts(), getCategories()]);
   const hero = all.find((p) => p.slug === HERO_SLUG) ?? all[0];
   // Featured first, topped up from the rest so the row is always full.
   const featured = [...all.filter((p) => p.featured), ...all.filter((p) => !p.featured)].slice(0, 4);
-  const categories = CATEGORY_ORDER.map((id) => {
-    const items = all.filter((p) => p.category === id);
-    return { id, count: items.length, image: items[0]?.image };
-  }).filter((c) => c.count > 0);
+  const categories = cats
+    .map((c) => {
+      const items = all.filter((p) => p.category === c.id);
+      return { ...c, count: items.length, image: c.image || items[0]?.image };
+    })
+    .filter((c) => c.count > 0);
   const names = new Map(all.map((p) => [p.slug, p.name]));
   const reviews = latestReviews(3).map((r) => ({ ...r, productName: names.get(r.slug) }));
   return { hero, featured, categories, reviews, total: all.length };
@@ -60,15 +60,16 @@ const INGREDIENTS = [
   },
 ];
 
-const PROMISES = [
+const promisesFor = (freeShipThreshold: number) => [
   { title: "Cash on Delivery", body: "Pay when it reaches your door." },
-  { title: "Delivered in 3–7 days", body: `Free on orders over ${formatINR(FREE_SHIP_THRESHOLD)}.` },
+  { title: "Delivered in 3–7 days", body: `Free on orders over ${formatINR(freeShipThreshold)}.` },
   { title: "7-day returns", body: "On unopened packs." },
   { title: "Secure payments", body: "UPI, cards and net banking via Cashfree." },
 ];
 
 export default function HomePage({ loaderData }: Route.ComponentProps) {
   const { hero, featured, categories, reviews, total } = loaderData;
+  const store = useStore();
 
   return (
     <>
@@ -157,7 +158,7 @@ export default function HomePage({ loaderData }: Route.ComponentProps) {
       {/* -------------------------------------------------------- PROMISES */}
       <section aria-label="Delivery and payment" className="border-y border-line">
         <ul className="mx-auto grid max-w-7xl grid-cols-2 gap-px bg-line lg:grid-cols-4">
-          {PROMISES.map((p) => (
+          {promisesFor(store.freeShipThreshold).map((p) => (
             <li key={p.title} className="bg-cream px-4 py-6 sm:px-6">
               <p className="font-medium">{p.title}</p>
               <p className="mt-1 text-sm text-muted">{p.body}</p>
@@ -253,10 +254,10 @@ export default function HomePage({ loaderData }: Route.ComponentProps) {
                   ) : null}
                 </div>
                 <div className="mt-3 flex items-baseline justify-between gap-2">
-                  <h3 className="font-display text-xl sm:text-2xl">{CATEGORIES[c.id].name}</h3>
+                  <h3 className="font-display text-xl sm:text-2xl">{c.name}</h3>
                   <span className="text-sm tabular-nums text-muted">{c.count}</span>
                 </div>
-                <p className="mt-1 text-sm text-muted">{CATEGORIES[c.id].blurb}</p>
+                <p className="mt-1 text-sm text-muted">{c.blurb}</p>
               </Link>
             ))}
           </div>
@@ -301,16 +302,16 @@ export default function HomePage({ loaderData }: Route.ComponentProps) {
                   their reviews, they'll appear here and on each product, in their own words.
                 </p>
               </div>
-              {whatsappConfigured ? (
+              {hasWhatsapp(store.whatsapp) ? (
                 <div className="md:justify-self-end">
                   <p className="text-muted">Questions before you order?</p>
                   <a
-                    href={`https://wa.me/${SITE.whatsapp}`}
+                    href={whatsappLink(store.whatsapp)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="mt-3 inline-flex min-h-12 items-center gap-2.5 rounded-full bg-ink px-6 text-sm font-medium text-cream transition-colors hover:bg-primary"
                   >
-                    <WhatsAppIcon size={18} /> WhatsApp {whatsappDisplay}
+                    <WhatsAppIcon size={18} /> WhatsApp {phoneDisplay(store.whatsapp)}
                   </a>
                 </div>
               ) : null}

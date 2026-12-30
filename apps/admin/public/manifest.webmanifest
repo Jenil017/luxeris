@@ -1,0 +1,9 @@
+{
+  "name": "Luxeris Admin",
+  "short_name": "Luxeris Admin",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fbfcf8",
+  "theme_color": "#fbfcf8",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

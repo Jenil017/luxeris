@@ -54,3 +54,10 @@ export function ProductState({ active, deleted }: { active: boolean; deleted: bo
     </span>
   );
 }
+
+/** Stock with its alert level, from Settings → Stock alerts. */
+export function StockLevel({ n, lowAt, criticalAt }: { n: number; lowAt: number; criticalAt: number }) {
+  if (n <= 0) return <span className="font-medium text-berry">{n} · Out</span>;
+  if (n <= criticalAt) return <span className="font-medium text-berry">{n} · Reorder</span>;
+  return <span className={cx(n <= lowAt && "font-medium text-ink")}>{n <= lowAt ? `${n} · Low` : n}</span>;
+}

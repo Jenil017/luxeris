@@ -55,6 +55,7 @@ export interface ProductRow {
   slug: string;
   name: string;
   category: string;
+  sku: string | null;
   price: number;
   mrp: number;
   stock: number;
@@ -109,8 +110,32 @@ export interface ProductDetail {
     reviewCount: number;
     gallery: string[];
     badges: string[];
+    taxClass: string | null;
+    returnable: boolean;
+    exchangeable: boolean;
+    returnWindowDays: number;
   };
-  variants: { id: number; variantKey: string; label: string; price: number; mrp: number; sortOrder: number }[];
+  variants: { id: number; variantKey: string; label: string; price: number; mrp: number; sku: string | null; stock: number; sortOrder: number }[];
+}
+
+export interface StockUnit {
+  /** Variant id, or null for a single-size product. */
+  id: number | null;
+  label: string | null;
+  sku: string | null;
+  stock: number;
+}
+
+export interface StockMovement {
+  id: number;
+  variantId: number | null;
+  change: number;
+  balance: number;
+  reason: string;
+  orderId: number | null;
+  note: string | null;
+  actor: string;
+  createdAt: string;
 }
 
 export interface OrderExport {

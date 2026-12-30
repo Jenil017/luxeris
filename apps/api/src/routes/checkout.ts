@@ -1,17 +1,21 @@
 import { Hono } from "hono";
 import { z } from "zod";
+import { eq } from "drizzle-orm";
 import { db } from "@lux/core/db";
-import { orders, orderItems, orderEvents, paymentIntents } from "@lux/core/db/schema";
+import { paymentIntents } from "@lux/core/db/schema";
 import { priceOrder } from "@lux/core/pricing";
 import { orderIdFromNumber, orderNumber } from "@lux/core/orders";
-import { cashfreeConfigured, cashfreeMode, createCashfreeOrder, verifyCashfreeWebhook } from "@lux/core/cashfree";
-import { finalizeCashfreeOrder } from "@lux/core/order-create";
+import { cashfreeConfigured, cashfreeMode, createCashfreeOrder, getCashfreePayments, verifyCashfreeWebhook } from "@lux/core/cashfree";
+import { finalizeCashfreeOrder, insertOrder, paymentOptions } from "@lux/core/order-create";
 import { getOrderWithDetail } from "@lux/core/order-detail";
 import { sendOrderConfirmation } from "@lux/core/email";
-import { takeStock } from "@lux/core/stock";
+import { notifyOrderPlaced } from "@lux/core/notify";
+import { getStore } from "@lux/core/settings";
+import { codWithinLimit } from "@lux/core/store";
+import { alertLowStock } from "@lux/core/stock";
 import { getCurrentUserId } from "@lux/core/session";
 import { SITE } from "@lux/core/site";
-import { bearer, EMAIL_RE, PHONE_RE, PINCODE_RE, throttle, type AppEnv } from "../lib";
+import { bearer, EMAIL_RE, PHONE_RE, PINCODE_RE, readJson, throttle, type AppEnv } from "../lib";
 
 const customerSchema = z.object({
   fullName: z
@@ -47,14 +51,6 @@ const orderSchema = checkoutSchema.extend({
   paymentMethod: z.enum(["cod", "cashfree"]),
   cashfree: z.object({ orderId: z.string().min(1).max(64) }).optional(),
 });
-
-async function readJson(req: Request): Promise<unknown> {
-  try {
-    return await req.json();
-  } catch {
-    return undefined;
-  }
-}
 
 // One uniform failure message so order numbers can't be enumerated via
 // differential responses (bad number vs. no order vs. wrong email).
@@ -108,13 +104,43 @@ export const checkout = new Hono<AppEnv>()
         orderId: cfOrderId,
         amount: priced.total,
         customer: { name: customer.fullName, email: customer.email, phone: customer.phone },
-        returnUrl: `${SITE.url}/order-confirmation`,
+        // Cashfree fills {order_id}; the page then verifies with the API (never trusts the redirect).
+        returnUrl: `${SITE.url}/order-confirmation?cf={order_id}`,
       });
       return c.json({ paymentSessionId: order.payment_session_id, cfOrderId, mode: cashfreeMode() });
     } catch (err) {
       console.error("Cashfree order error:", err);
       return c.json({ error: "Could not start payment. Please try again." }, 502);
     }
+  })
+
+  // Where a Cashfree payment stands, asked after the checkout window closes and
+  // polled by the confirmation page. Never trusts the browser's result (Cashfree's
+  // own advice): asks Cashfree, and creates the order if it is paid and the
+  // webhook hasn't yet. PENDING (slow UPI, bank delay) is not final: ask again.
+  .get("/cashfree/orders/:cfOrderId", async (c) => {
+    const throttled = await throttle(c, "cashfree-status", "standard");
+    if (throttled) return c.json({ error: throttled }, 429);
+    const userId = await getCurrentUserId(bearer(c));
+    if (userId === null) return c.json({ error: "Please sign in to see this payment." }, 401);
+
+    // Only the customer who started the payment may ask about it.
+    const cfOrderId = c.req.param("cfOrderId");
+    const [intent] = /^ORD[0-9a-f]{16}$/.test(cfOrderId)
+      ? await db.select({ userId: paymentIntents.userId }).from(paymentIntents).where(eq(paymentIntents.cfOrderId, cfOrderId)).limit(1)
+      : [];
+    if (!intent || intent.userId !== userId) return c.json({ error: "We couldn't find this payment." }, 404);
+
+    const result = await finalizeCashfreeOrder(cfOrderId);
+    if (result.ok) return c.json({ state: "paid" as const, number: result.number });
+    // Cashfree unreachable: unknown yet, ask again. Paid but mismatched: a person checks it.
+    if (result.status >= 500) return c.json({ state: "pending" as const });
+    if (result.status !== 402) return c.json({ state: "review" as const });
+
+    // Not paid (yet). A PENDING attempt may still succeed; anything else did not.
+    const payments = await getCashfreePayments(cfOrderId);
+    const pending = payments === null || payments.some((p) => p.payment_status === "PENDING");
+    return c.json({ state: pending ? ("pending" as const) : ("failed" as const) });
   })
 
   .post("/orders", async (c) => {
@@ -142,7 +168,11 @@ export const checkout = new Hono<AppEnv>()
     if ("error" in priced) return c.json({ error: priced.error }, 400);
 
     let paymentStatus = "pending";
-    if (paymentMethod === "cashfree") {
+    if (paymentMethod === "cod") {
+      const [options, store] = await Promise.all([paymentOptions(userId), getStore()]);
+      if (!options.cod || !codWithinLimit(priced.total, store))
+        return c.json({ error: "Cash on Delivery isn't available for this order. Please pay online." }, 400);
+    } else {
       // Fail CLOSED in production — never mark an unverifiable payment "paid".
       if (process.env.ENVIRONMENT === "production") {
         console.error("Cashfree requested but gateway is not configured in production.");
@@ -154,9 +184,8 @@ export const checkout = new Hono<AppEnv>()
       paymentStatus = "paid";
     }
 
-    const [order] = await db
-      .insert(orders)
-      .values({
+    const orderId = await insertOrder(
+      {
         userId,
         status: "confirmed",
         paymentMethod,
@@ -173,25 +202,16 @@ export const checkout = new Hono<AppEnv>()
         shipping: priced.shipping,
         total: priced.total,
         couponCode: priced.appliedCoupon,
-      })
-      .returning({ id: orders.id });
+      },
+      priced.lines,
+      `customer:${userId}`,
+    );
+    c.executionCtx.waitUntil(alertLowStock(priced.lines));
+    c.executionCtx.waitUntil(
+      notifyOrderPlaced({ id: orderId, total: priced.total, paymentMethod, customerName: customer.fullName, city: customer.city }),
+    );
 
-    await db.batch([
-      db.insert(orderItems).values(
-        priced.lines.map((l) => ({
-          orderId: order.id,
-          slug: l.slug,
-          name: l.name,
-          variantLabel: l.variantLabel,
-          price: l.price,
-          qty: l.qty,
-        })),
-      ),
-      db.insert(orderEvents).values({ orderId: order.id, status: "confirmed", note: "Order placed" }),
-      ...takeStock(priced.lines),
-    ]);
-
-    const number = orderNumber(order.id);
+    const number = orderNumber(orderId);
     c.executionCtx.waitUntil(
       sendOrderConfirmation({
         orderNo: String(number),

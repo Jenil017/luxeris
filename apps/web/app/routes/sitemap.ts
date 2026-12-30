@@ -1,8 +1,7 @@
 import type { Route } from "./+types/sitemap";
 import { getAllProducts } from "@lux/core/catalog";
-import { CATEGORIES } from "@lux/core/products";
+import { getCategories } from "@lux/core/settings";
 import { SITE } from "@lux/core/site";
-import type { CategoryId } from "@lux/core/types";
 
 // XML sitemap — regenerated on each request (edge cached by Cloudflare).
 export async function loader(_: Route.LoaderArgs): Promise<Response> {
@@ -21,12 +20,10 @@ export async function loader(_: Route.LoaderArgs): Promise<Response> {
     { path: "/terms", priority: "0.6" },
   ];
 
-  const categoryEntries = (Object.keys(CATEGORIES) as CategoryId[]).map(
-    (id) => ({
-      url: `${base}/shop?category=${id}`,
-      priority: "0.7",
-    }),
-  );
+  const categoryEntries = (await getCategories()).map(({ id }) => ({
+    url: `${base}/shop?category=${id}`,
+    priority: "0.7",
+  }));
 
   const products = await getAllProducts();
   const productEntries = products.flatMap((product) => {

@@ -1,7 +1,8 @@
 import type { Route } from "./+types/account-order";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
-import { api, humanizeError } from "@lux/ui/api";
+import { api } from "@lux/ui/api";
+import { showError } from "@lux/ui/error-dialog";
 import RequireRole from "@lux/ui/require-role";
 import OrderTracker from "@lux/ui/order-tracker";
 import { CUSTOMER_CANCELLABLE, STATUS_LABEL, orderNumber } from "@lux/core/orders";
@@ -48,6 +49,8 @@ interface OrderDetail {
   };
   items: OrderItem[];
   events: OrderEvent[];
+  /** Admin-managed reasons; empty once the order can't be cancelled. */
+  cancelReasons: { key: string; label: string }[];
 }
 
 function OrderDetailContent({ orderId }: { orderId: string }) {
@@ -192,6 +195,7 @@ function OrderDetailContent({ orderId }: { orderId: string }) {
             <CancelOrder
               orderId={orderId}
               paidOnline={o.paymentMethod === "cashfree" && o.paymentStatus === "paid"}
+              reasons={detail.cancelReasons ?? []}
               onCancelled={load}
             />
           ) : null}
@@ -214,28 +218,36 @@ function OrderDetailContent({ orderId }: { orderId: string }) {
   );
 }
 
-/** Two-step cancel so a stray tap can't cancel an order. */
+/** Two-step cancel (pick a reason, then confirm) so a stray tap can't cancel an order. */
 function CancelOrder({
   orderId,
   paidOnline,
+  reasons,
   onCancelled,
 }: {
   orderId: string;
   paidOnline: boolean;
+  reasons: { key: string; label: string }[];
   onCancelled: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [reason, setReason] = useState("");
+  const [reasonError, setReasonError] = useState(false);
 
   async function cancel() {
+    if (busy) return;
+    if (reasons.length && !reason) {
+      setReasonError(true);
+      document.getElementById("cancel-reason")?.focus();
+      return;
+    }
     setBusy(true);
-    setError(null);
     try {
-      await api(`/account/orders/${orderId}/cancel`, { method: "POST" });
+      await api(`/account/orders/${orderId}/cancel`, { body: { reason: reason || undefined } });
       onCancelled();
     } catch (err) {
-      setError(humanizeError(err, "We couldn't cancel this order. Please try again."));
+      showError(err, { fallback: "We couldn't cancel this order. Please try again." });
       setBusy(false);
     }
   }
@@ -247,6 +259,35 @@ function CancelOrder({
         You can cancel until the order ships.
         {paidOnline ? " Online payments are refunded to the original method once we process the cancellation." : ""}
       </p>
+      {confirming && reasons.length ? (
+        <label className="mt-4 block">
+          <span className="block font-medium">Why are you cancelling?</span>
+          <select
+            id="cancel-reason"
+            value={reason}
+            disabled={busy}
+            aria-invalid={reasonError || undefined}
+            aria-describedby={reasonError ? "cancel-reason-error" : undefined}
+            onChange={(e) => {
+              setReason(e.target.value);
+              setReasonError(false);
+            }}
+            className="mt-1.5 min-h-11 w-full rounded-lg border border-line-strong bg-cream px-3"
+          >
+            <option value="">Choose a reason</option>
+            {reasons.map((r) => (
+              <option key={r.key} value={r.key}>
+                {r.label}
+              </option>
+            ))}
+          </select>
+          {reasonError ? (
+            <span id="cancel-reason-error" role="alert" className="mt-1.5 block text-berry">
+              Choose a reason to continue.
+            </span>
+          ) : null}
+        </label>
+      ) : null}
       {confirming ? (
         <div className="mt-4 flex flex-wrap gap-2">
           <button
@@ -275,11 +316,6 @@ function CancelOrder({
           Cancel order
         </button>
       )}
-      {error ? (
-        <p role="alert" className="mt-3 rounded-lg bg-berry/10 px-3 py-2 text-berry">
-          {error}
-        </p>
-      ) : null}
     </section>
   );
 }

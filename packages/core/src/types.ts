@@ -1,4 +1,5 @@
-export type CategoryId = "skincare" | "haircare" | "homecare" | "wellness";
+/** A `category` master key (Admin → Master config). */
+export type CategoryId = string;
 
 export interface ProductVariant {
   /** Stable id, unique within a product (used in cart line keys). */
@@ -40,4 +41,6 @@ export interface CategoryMeta {
   id: CategoryId;
   name: string;
   blurb: string;
+  /** Tile image; empty = the first product's photo. */
+  image?: string;
 }

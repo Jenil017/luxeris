@@ -2,8 +2,7 @@
 // earns rich results in Google and lets AI assistants identify Luxeris as an
 // entity and cite its products. Keep these in sync with the catalog.
 import { SITE } from "@lux/core/site";
-import { CATEGORIES } from "@lux/core/products";
-import { shippingFor } from "@lux/core/shipping";
+import { shippingFor, type StoreSettings } from "@lux/core/store";
 import type { Product } from "@lux/core/types";
 import type { Faq } from "@lux/core/faqs";
 import type { ReviewSummary } from "@lux/core/reviews";
@@ -15,7 +14,7 @@ const BRAND_DESCRIPTION =
   "Luxeris is a skincare, haircare and home care label from Bhavnagar, Gujarat, sold directly across India with Cash on Delivery.";
 
 /** The brand entity. Referenced by @id from WebSite and every Product offer. */
-export function organizationLd() {
+export function organizationLd(store: StoreSettings) {
   return {
     "@context": "https://schema.org",
     "@type": "Organization",
@@ -28,11 +27,11 @@ export function organizationLd() {
     areaServed: { "@type": "Country", name: "India" },
     address: {
       "@type": "PostalAddress",
-      addressLocality: "Bhavnagar",
-      addressRegion: "Gujarat",
+      addressLocality: store.city,
+      addressRegion: store.state,
       addressCountry: "IN",
     },
-    ...(SITE.email ? { email: SITE.email } : {}),
+    ...(store.email ? { email: store.email } : {}),
   };
 }
 
@@ -59,7 +58,7 @@ export function websiteLd() {
 }
 
 /** Full Product schema with offer, seller and (only when present) ratings. */
-export function productLd(product: Product, reviews: ReviewSummary | null) {
+export function productLd(product: Product, reviews: ReviewSummary | null, store: StoreSettings, categoryName: string) {
   const url = `${SITE.url}/products/${product.slug}`;
   const images = (
     product.gallery?.length ? product.gallery : [product.image]
@@ -80,7 +79,7 @@ export function productLd(product: Product, reviews: ReviewSummary | null) {
     sku: product.slug,
     mpn: product.slug,
     brand: { "@type": "Brand", name: SITE.name },
-    category: CATEGORIES[product.category].name,
+    category: categoryName,
     offers: {
       "@type": "Offer",
       url,
@@ -88,9 +87,8 @@ export function productLd(product: Product, reviews: ReviewSummary | null) {
       price: product.price,
       priceValidUntil,
       availability:
-        product.stock === 0
-          ? "https://schema.org/OutOfStock"
-          : "https://schema.org/InStock",
+        // Orders are taken at any stock level and restocked within days (D-11).
+        (product.stock ?? 1) > 0 ? "https://schema.org/InStock" : "https://schema.org/BackOrder",
       itemCondition: "https://schema.org/NewCondition",
       seller: { "@id": ORG_ID },
       // Genuine shipping + return terms — Google uses these for free-listing /
@@ -99,7 +97,7 @@ export function productLd(product: Product, reviews: ReviewSummary | null) {
         "@type": "OfferShippingDetails",
         shippingRate: {
           "@type": "MonetaryAmount",
-          value: shippingFor(product.price),
+          value: shippingFor(product.price, store),
           currency: "INR",
         },
         shippingDestination: {

@@ -5,7 +5,10 @@ import { auth } from "./routes/auth";
 import { account } from "./routes/account";
 import { checkout } from "./routes/checkout";
 import { admin } from "./routes/admin";
+import { config } from "./routes/config";
+import { inventory } from "./routes/inventory";
 import { events } from "./routes/events";
+import { notificationRoutes } from "./routes/notifications";
 import { adminShipping, shipping } from "./routes/shipping";
 import type { AppEnv, Ctx } from "./lib";
 
@@ -45,6 +48,9 @@ const app = new Hono<AppEnv>()
   .route("/account", account)
   .route("/admin", admin)
   .route("/admin", adminShipping)
+  .route("/admin", config)
+  .route("/admin", inventory)
+  .route("/admin", notificationRoutes)
   .route("/", checkout)
   .route("/", events)
   .route("/", shipping)

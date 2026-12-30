@@ -18,7 +18,11 @@
     // Shiprocket pickup address nickname (Settings → Pickup Addresses) and its pincode.
     // Empty = courier booking off; orders are shipped by hand as before.
     "SHIPROCKET_PICKUP_LOCATION": "",
-    "SHIPROCKET_PICKUP_PINCODE": ""
+    "SHIPROCKET_PICKUP_PINCODE": "",
+    // Admin web push (D-12). Public half of the VAPID pair; the private half is
+    // the VAPID_PRIVATE_KEY secret. Replace both together, never one.
+    "VAPID_PUBLIC_KEY": "BDGiQdnCUYEqSwfqAM5kSte9sWR59PINz8skmzQaAktCsc3q5F_vdhknXTleWfND39i9gkIVBvJh4JSO6k3nfP0",
+    "VAPID_SUBJECT": "mailto:luxeris.help@gmail.com"
   },
   "r2_buckets": [{ "binding": "MEDIA", "bucket_name": "lux-media" }],
   // Workers Rate Limiting: period must be 10 or 60 seconds.
@@ -29,5 +33,6 @@
   // Secrets (wrangler secret put): TURSO_DATABASE_URL, TURSO_AUTH_TOKEN,
   // AUTH_SECRET, ADMIN_EMAIL, ADMIN_PASSWORD, CASHFREE_APP_ID,
   // CASHFREE_SECRET_KEY, BREVO_API_KEY, ORDER_EMAIL_FROM, ORDER_EMAIL_BCC,
-  // SHIPROCKET_EMAIL, SHIPROCKET_PASSWORD, SHIPROCKET_WEBHOOK_TOKEN. Full list: docs/GO_LIVE.md
+  // SHIPROCKET_EMAIL, SHIPROCKET_PASSWORD, SHIPROCKET_WEBHOOK_TOKEN,
+  // VAPID_PRIVATE_KEY. Full list: docs/GO_LIVE.md
 }

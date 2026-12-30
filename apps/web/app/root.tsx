@@ -9,6 +9,9 @@ import ServiceWorkerRegister from "~/components/service-worker-register";
 import JsonLd from "~/components/json-ld";
 import { organizationLd, websiteLd } from "~/lib/seo";
 import { pageMeta } from "~/lib/meta";
+import { useStore } from "~/lib/store";
+import { getCategories, getStore } from "@lux/core/settings";
+import { ErrorDialog } from "@lux/ui/error-dialog";
 
 const BEACON_TOKEN = import.meta.env.VITE_CF_BEACON_TOKEN;
 
@@ -49,12 +52,18 @@ export function Layout({ children }: { children: React.ReactNode }) {
   );
 }
 
+export async function loader() {
+  const [store, categories] = await Promise.all([getStore(), getCategories()]);
+  return { store, categories };
+}
+
 export const meta: Route.MetaFunction = () => pageMeta();
 
 export default function App() {
+  const store = useStore();
   return (
     <>
-      <JsonLd data={organizationLd()} />
+      <JsonLd data={organizationLd(store)} />
       <JsonLd data={websiteLd()} />
       <a href="#main" className="skip-link">
         Skip to content
@@ -68,13 +77,13 @@ export default function App() {
         <CartDrawer />
         <ServiceWorkerRegister />
       </CartProvider>
+      <ErrorDialog />
     </>
   );
 }
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
   const notFound = isRouteErrorResponse(error) && error.status === 404;
-  if (!notFound) console.error(error);
   return (
     <main id="main" className="mx-auto flex max-w-xl flex-1 flex-col items-center px-4 py-28 text-center sm:px-6">
       <title>{notFound ? "Page not found · Luxeris" : "Something went wrong · Luxeris"}</title>

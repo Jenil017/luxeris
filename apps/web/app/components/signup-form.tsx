@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { api, humanizeError } from "@lux/ui/api";
+import { api } from "@lux/ui/api";
+import { showError } from "@lux/ui/error-dialog";
 import { setTokens } from "@lux/ui/session";
 import PasswordInput from "@lux/ui/password-input";
 import { safeNext } from "~/lib/safe-next";
@@ -10,13 +11,13 @@ const inputClass =
   "mt-1.5 min-h-12 w-full rounded-xl border bg-cream px-4 text-base outline-none transition-colors focus:border-ink aria-invalid:border-berry sm:text-sm";
 
 type SignupState =
-  | { step: "details"; error?: string }
-  | { step: "otp"; email: string; next: string; error?: string; notice?: string }
+  | { step: "details" }
+  | { step: "otp"; email: string; next: string; notice?: string }
   | null;
 
 type SignupResponse =
-  | { step: "details"; error?: string }
-  | { step: "otp"; email: string; next: string; error?: string; notice?: string }
+  | { step: "details" }
+  | { step: "otp"; email: string; next: string; notice?: string }
   | { step: "done"; accessToken: string; refreshToken: string; next: string };
 
 export default function SignupForm({ next }: { next?: string }) {
@@ -41,13 +42,7 @@ export default function SignupForm({ next }: { next?: string }) {
       }
       setState(data);
     } catch (err) {
-      const msg =
-        humanizeError(err, "Something went wrong. Please try again.");
-      if (onOtpStep && state?.step === "otp") {
-        setState({ ...state, error: msg });
-      } else {
-        setState({ step: "details", error: msg });
-      }
+      showError(err);
     } finally {
       setPending(false);
     }
@@ -105,12 +100,6 @@ export default function SignupForm({ next }: { next?: string }) {
               className={`${inputClass} tracking-[0.5em] text-center text-lg`}
             />
           </label>
-
-          {state.error ? (
-            <p role="alert" className="rounded-lg bg-berry/10 px-3 py-2 text-sm text-berry">
-              {state.error}
-            </p>
-          ) : null}
 
           <button
             type="submit"
@@ -181,12 +170,6 @@ export default function SignupForm({ next }: { next?: string }) {
               At least 8 characters, with letters and numbers.
             </span>
           </label>
-
-          {state?.step === "details" && state.error ? (
-            <p role="alert" className="rounded-lg bg-berry/10 px-3 py-2 text-sm text-berry">
-              {state.error}
-            </p>
-          ) : null}
 
           <button
             type="submit"

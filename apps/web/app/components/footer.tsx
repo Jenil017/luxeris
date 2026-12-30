@@ -1,20 +1,10 @@
 import { Link } from "react-router";
-import { SITE, whatsappConfigured, whatsappDisplay } from "@lux/core/site";
-import { FREE_SHIP_THRESHOLD } from "@lux/core/shipping";
+import { hasWhatsapp, phoneDisplay, storeLocation, whatsappLink } from "@lux/core/store";
 import { formatINR } from "@lux/core/format";
 import { WhatsAppIcon } from "@lux/ui/icons";
+import { useCategories, useStore } from "~/lib/store";
 
-const COLUMNS = [
-  {
-    title: "Shop",
-    links: [
-      { href: "/shop", label: "All products" },
-      { href: "/shop?category=skincare", label: "Skincare" },
-      { href: "/shop?category=haircare", label: "Haircare" },
-      { href: "/shop?category=homecare", label: "Home care" },
-      { href: "/shop?category=wellness", label: "Wellness" },
-    ],
-  },
+const STATIC_COLUMNS = [
   {
     title: "Help",
     links: [
@@ -34,18 +24,29 @@ const COLUMNS = [
   },
 ];
 
-const PROMISES = [
-  "Cash on Delivery",
-  `Free delivery over ${formatINR(FREE_SHIP_THRESHOLD)}`,
-  "7-day returns on unopened packs",
-  "Payments secured by Cashfree",
-];
-
 export default function Footer() {
+  const store = useStore();
+  const categories = useCategories();
+  const location = storeLocation(store);
+  const columns = [
+    {
+      title: "Shop",
+      links: [{ href: "/shop", label: "All products" }, ...categories.map((c) => ({ href: `/shop?category=${c.id}`, label: c.name }))],
+    },
+    ...STATIC_COLUMNS,
+  ];
+  const promises = [
+    ...(store.codEnabled ? ["Cash on Delivery"] : []),
+    `Free delivery over ${formatINR(store.freeShipThreshold)}`,
+    "7-day returns on unopened packs",
+    "Payments secured by Cashfree",
+  ];
+  // Seller details required by the Consumer Protection (E-Commerce) Rules, 2020.
+  const address = [store.address, location, store.pincode].filter(Boolean).join(", ");
   return (
     <footer className="mt-24 bg-ink text-cream">
       <ul className="mx-auto flex max-w-7xl flex-wrap justify-center gap-x-8 gap-y-2 border-b border-cream/15 px-4 py-5 text-sm text-cream/85 sm:px-6">
-        {PROMISES.map((p) => (
+        {promises.map((p) => (
           <li key={p}>{p}</li>
         ))}
       </ul>
@@ -57,29 +58,29 @@ export default function Footer() {
           </Link>
           <p className="mt-4 text-sm leading-relaxed text-cream/75">
             Pomegranate night creams, rosemary shampoo and home care essentials. Our own
-            label, packed and shipped from {SITE.location}.
+            label, packed and shipped from {location}.
           </p>
-          {whatsappConfigured ? (
+          {hasWhatsapp(store.whatsapp) ? (
             <a
-              href={`https://wa.me/${SITE.whatsapp}`}
+              href={whatsappLink(store.whatsapp)}
               target="_blank"
               rel="noopener noreferrer"
               className="mt-6 inline-flex min-h-11 items-center gap-2.5 rounded-full border border-cream/25 px-5 text-sm transition-colors hover:border-cream hover:bg-cream hover:text-ink"
             >
-              <WhatsAppIcon size={18} /> WhatsApp {whatsappDisplay}
+              <WhatsAppIcon size={18} /> WhatsApp {phoneDisplay(store.whatsapp)}
             </a>
           ) : null}
-          {SITE.email ? (
+          {store.email ? (
             <p className="mt-3 text-sm text-cream/75">
-              <a href={`mailto:${SITE.email}`} className="hover:text-cream">
-                {SITE.email}
+              <a href={`mailto:${store.email}`} className="hover:text-cream">
+                {store.email}
               </a>
             </p>
           ) : null}
         </div>
 
         <div className="grid grid-cols-2 gap-8 sm:grid-cols-3 md:contents">
-          {COLUMNS.map((col) => (
+          {columns.map((col) => (
             <nav key={col.title} aria-label={col.title}>
               <h2 className="font-sans text-sm font-semibold tracking-normal text-cream">
                 {col.title}
@@ -102,10 +103,28 @@ export default function Footer() {
       </div>
 
       <div className="border-t border-cream/15">
-        <p className="mx-auto max-w-7xl px-4 py-6 text-xs text-cream/70 sm:px-6">
-          © {new Date().getFullYear()} Luxeris · {SITE.location}, India · Prices in INR,
-          inclusive of taxes
-        </p>
+        <div className="mx-auto max-w-7xl space-y-1.5 px-4 py-6 text-xs text-cream/70 sm:px-6">
+          <p>
+            {store.legalName}
+            {address ? ` · ${address}` : ""}
+            {store.gstin ? ` · GSTIN ${store.gstin}` : ""}
+          </p>
+          {store.grievanceName ? (
+            <p>
+              Grievance officer: {store.grievanceName}
+              {store.grievanceEmail ? (
+                <>
+                  {" · "}
+                  <a href={`mailto:${store.grievanceEmail}`} className="underline hover:text-cream">
+                    {store.grievanceEmail}
+                  </a>
+                </>
+              ) : null}
+              {store.grievancePhone ? ` · ${store.grievancePhone}` : ""}
+            </p>
+          ) : null}
+          <p>© {new Date().getFullYear()} {store.legalName} · Prices in INR, inclusive of taxes</p>
+        </div>
       </div>
     </footer>
   );

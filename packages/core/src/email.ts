@@ -270,3 +270,27 @@ export async function sendOrderStatusEmail(o: {
     html: buildSimpleEmail(copy.heading, body, "Questions? Message us on WhatsApp and a person will help."),
   });
 }
+
+/** Tell the admin which products just crossed a stock alert level. Sent to ADMIN_EMAIL. */
+export async function sendLowStockEmail(items: { name: string; stock: number; level: "low" | "critical" }[]): Promise<boolean> {
+  const to = process.env.ADMIN_EMAIL;
+  if (!to || !items.length) return false;
+  const critical = items.some((i) => i.level === "critical");
+  const rows = items
+    .map(
+      (i) =>
+        `<tr><td style="padding:6px 0;border-bottom:1px solid #f8eeee">${i.name}</td>` +
+        `<td align="right" style="padding:6px 0;border-bottom:1px solid #f8eeee;color:${i.level === "critical" ? "#b7162d" : "#685252"};font-weight:bold">${i.stock} left</td></tr>`,
+    )
+    .join("");
+  return sendBrevoEmail({
+    to,
+    subject: `${critical ? "Reorder now" : "Stock running low"}: ${items.map((i) => i.name).join(", ")}`.slice(0, 150),
+    html: buildSimpleEmail(
+      critical ? "Time to reorder" : "Stock is running low",
+      `<p style="margin:0 0 12px;color:#685252">These products just dropped to their alert level. Orders still go through; restock and record it in Admin → Products.</p>
+       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;color:#291718">${rows}</table>`,
+      "Stock alert levels are set in Admin → Settings.",
+    ),
+  });
+}

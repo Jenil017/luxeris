@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 import type { Route } from "./+types/contact";
-import { SITE, whatsappDisplay } from "@lux/core/site";
+import { phoneDisplay, storeLocation, whatsappLink } from "@lux/core/store";
+import { useStore } from "~/lib/store";
 import { pageMeta } from "~/lib/meta";
 import { WhatsAppIcon } from "@lux/ui/icons";
 
@@ -12,9 +13,8 @@ export const meta: Route.MetaFunction = () =>
     path: "/contact",
   });
 
-const waMessage = encodeURIComponent("Hi Luxeris! I have a question.");
-
 export default function ContactPage() {
+  const store = useStore();
   return (
     <div className="mx-auto max-w-2xl px-4 pb-8 pt-10 sm:px-6 sm:pt-16">
       <h1 className="text-section">Talk to us</h1>
@@ -24,27 +24,53 @@ export default function ContactPage() {
       </p>
 
       <a
-        href={`https://wa.me/${SITE.whatsapp}?text=${waMessage}`}
+        href={whatsappLink(store.whatsapp, "Hi Luxeris! I have a question.")}
         target="_blank"
         rel="noopener noreferrer"
         className="mt-8 inline-flex min-h-12 items-center gap-3 rounded-full bg-ink px-7 text-sm font-medium text-cream transition-colors hover:bg-primary"
       >
         <WhatsAppIcon size={22} />
-        WhatsApp {whatsappDisplay}
+        WhatsApp {phoneDisplay(store.whatsapp)}
       </a>
 
       <dl className="mt-12 grid gap-8 border-t border-line pt-10 sm:grid-cols-2">
         <div>
           <dt className="text-sm text-muted">Based in</dt>
-          <dd className="mt-1 text-lg">{SITE.location}, India</dd>
+          <dd className="mt-1 text-lg">{storeLocation(store)}, India</dd>
         </div>
-        {SITE.email ? (
+        {store.email ? (
           <div>
             <dt className="text-sm text-muted">Email</dt>
             <dd className="mt-1 text-lg">
-              <a href={`mailto:${SITE.email}`} className="hover:text-primary">
-                {SITE.email}
+              <a href={`mailto:${store.email}`} className="hover:text-primary">
+                {store.email}
               </a>
+            </dd>
+          </div>
+        ) : null}
+        <div className="sm:col-span-2">
+          <dt className="text-sm text-muted">Seller</dt>
+          <dd className="mt-1 leading-relaxed">
+            {store.legalName}
+            {store.address ? <>, {store.address}</> : null}, {storeLocation(store)}
+            {store.pincode ? ` ${store.pincode}` : ""}
+            {store.gstin ? <span className="block text-sm text-muted">GSTIN {store.gstin}</span> : null}
+          </dd>
+        </div>
+        {store.grievanceName ? (
+          <div className="sm:col-span-2">
+            <dt className="text-sm text-muted">Grievance officer</dt>
+            <dd className="mt-1 leading-relaxed">
+              {store.grievanceName}
+              {store.grievanceEmail ? (
+                <>
+                  {" · "}
+                  <a href={`mailto:${store.grievanceEmail}`} className="hover:text-primary">
+                    {store.grievanceEmail}
+                  </a>
+                </>
+              ) : null}
+              {store.grievancePhone ? ` · ${store.grievancePhone}` : ""}
             </dd>
           </div>
         ) : null}

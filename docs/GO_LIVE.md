@@ -83,6 +83,8 @@ pnpm deploy          # api, web, admin workers
 | api | `SHIPROCKET_EMAIL`, `SHIPROCKET_PASSWORD`, `SHIPROCKET_WEBHOOK_TOKEN` | secret | Shiprocket API user + your token |
 | api | `SHIPROCKET_PICKUP_LOCATION`, `SHIPROCKET_PICKUP_PINCODE` | var | pickup nickname + pincode |
 | api | `SITE_URL`, `WEB_ORIGIN`, `ADMIN_ORIGIN`, `R2_PUBLIC_URL` | var | already set |
+| api | `VAPID_PRIVATE_KEY` | secret | admin web push; pairs with `VAPID_PUBLIC_KEY` |
+| api | `VAPID_PUBLIC_KEY`, `VAPID_SUBJECT` | var | set in `wrangler.jsonc` |
 | web | `SITE_URL`, `VITE_API_URL`, `VITE_MEDIA_URL`, `VITE_CF_BEACON_TOKEN` | `.env.production` (build time) | already set; `SITE_URL` must equal the API's |
 | admin | `VITE_API_URL`, `VITE_STORE_URL`, `VITE_MEDIA_URL` | `.env.production` (build time) | already set |
 

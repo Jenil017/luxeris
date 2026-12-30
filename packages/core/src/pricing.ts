@@ -1,7 +1,7 @@
 import { getProduct } from "./catalog";
 import { couponDiscount, findCoupon } from "./coupons";
-import { FREE_SHIP_THRESHOLD, SHIPPING_FEE } from "./shipping";
-import { qtyBySlug } from "./stock";
+import { getStore } from "./settings";
+import { shippingFor } from "./store";
 
 export interface OrderItemInput {
   slug: string;
@@ -13,6 +13,8 @@ export interface PricedLine {
   slug: string;
   name: string;
   variantLabel: string | null;
+  /** The variant whose stock the line draws from; null for a single-size product. */
+  variantKey: string | null;
   price: number;
   qty: number;
 }
@@ -38,34 +40,26 @@ export async function priceOrder(
 ): Promise<PricedOrder> {
   const lines: PricedLine[] = [];
   let subtotal = 0;
-  // Variants share their product's stock, so check the summed qty per product.
-  const wanted = qtyBySlug(items);
-
   for (const item of items) {
     const product = await getProduct(item.slug);
     if (!product) return { error: `Unknown product: ${item.slug}` };
-    const want = wanted.get(item.slug) ?? item.qty;
-    const stock = product.stock ?? 0;
-    if (stock < want) {
-      return {
-        error:
-          stock <= 0
-            ? `${product.name} is out of stock. Please remove it from your bag.`
-            : `Only ${stock} of ${product.name} left. Please lower the quantity.`,
-      };
-    }
+    // Stock never blocks an order (D-11): the seller restocks within days.
     // If a variant was requested it must actually exist — never silently fall
     // back to the base price for an unknown variantId.
     let variant;
     if (item.variantId) {
       variant = product.variants?.find((v) => v.id === item.variantId);
       if (!variant) return { error: `Unknown variant: ${item.variantId}` };
+    } else if (product.variants?.length) {
+      // A product sold in sizes always draws from one size's stock.
+      variant = product.variants[0];
     }
     const price = variant?.price ?? product.price;
     lines.push({
       slug: product.slug,
       name: product.name,
       variantLabel: variant?.label ?? null,
+      variantKey: variant?.id ?? null,
       price,
       qty: item.qty,
     });
@@ -84,9 +78,7 @@ export async function priceOrder(
     }
   }
 
-  const baseShipping =
-    subtotal === 0 ? 0 : subtotal >= FREE_SHIP_THRESHOLD ? 0 : SHIPPING_FEE;
-  const shipping = shippingFree ? 0 : baseShipping;
+  const shipping = shippingFree ? 0 : shippingFor(subtotal, await getStore());
   const total = Math.max(0, subtotal - discount) + shipping;
 
   return { lines, subtotal, discount, shipping, total, appliedCoupon };

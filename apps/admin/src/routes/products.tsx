@@ -1,27 +1,25 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@lux/ui/api";
 import { PlusIcon } from "@lux/ui/icons";
 import { formatINR } from "@lux/core/format";
-import { CATEGORIES } from "@lux/core/products";
-import type { CategoryId } from "@lux/core/types";
+import type { MasterRow } from "@lux/core/masters";
 import { Button, ButtonLink } from "../components/ui/button";
 import { ColumnPicker, useColumnPicker } from "../components/ui/column-picker";
 import { ConfirmDialog } from "../components/ui/confirm-dialog";
 import { ListView, type Column } from "../components/ui/data-table";
 import { BoxIcon } from "../components/ui/icons";
 import { PageHeader, Skeleton, Thumb } from "../components/ui/page";
-import { ProductState } from "../components/ui/status-badge";
+import { ProductState, StockLevel } from "../components/ui/status-badge";
 import { toast } from "../components/ui/toast";
 import { Toolbar } from "../components/ui/toolbar";
-import { cx, qk, shortDate } from "../lib";
+import { qk, shortDate } from "../lib";
 import type { ProductRow } from "../types";
 import { useFilters, useInfiniteList, type FilterDef } from "../use-list";
+import { masterLabel, useMasters, useSettings } from "../use-config";
 
-const LOW_STOCK = 10; // mirrors the API's threshold
-
-const FILTERS: FilterDef[] = [
-  { kind: "multi", key: "category", label: "Category", options: Object.values(CATEGORIES).map((c) => ({ value: c.id, label: c.name })) },
+const filtersFor = (categories: MasterRow[], lowAt: number): FilterDef[] => [
+  { kind: "multi", key: "category", label: "Category", options: categories.map((c) => ({ value: c.key, label: c.label })) },
   {
     kind: "select",
     key: "state",
@@ -39,21 +37,16 @@ const FILTERS: FilterDef[] = [
     label: "Stock",
     anyLabel: "Any stock",
     options: [
-      { value: "in", label: `In stock (${LOW_STOCK}+)` },
-      { value: "low", label: `Low (1–${LOW_STOCK - 1})` },
-      { value: "out", label: "Out of stock" },
+      { value: "in", label: `In stock (over ${lowAt})` },
+      { value: "low", label: `Low (1–${lowAt})` },
+      { value: "out", label: "Out of stock (0 or below)" },
     ],
   },
   { kind: "select", key: "featured", label: "Featured", anyLabel: "Featured or not", options: [{ value: "yes", label: "Featured" }, { value: "no", label: "Not featured" }] },
   { kind: "amount", label: "Price", min: "min", max: "max" },
 ];
 
-function Stock({ n }: { n: number }) {
-  if (n <= 0) return <span className="font-medium text-berry">Out</span>;
-  return <span className={cx(n < LOW_STOCK && "font-medium text-berry")}>{n < LOW_STOCK ? `${n} · Low` : n}</span>;
-}
-
-const COLUMNS: Column<ProductRow>[] = [
+const columnsFor = (categories: MasterRow[], lowAt: number, criticalAt: number): Column<ProductRow>[] => [
   {
     key: "product",
     header: "Product",
@@ -65,24 +58,28 @@ const COLUMNS: Column<ProductRow>[] = [
         <Thumb src={p.image} />
         <span className="min-w-0">
           <span className="block truncate">{p.name}</span>
-          <span className="block truncate font-mono text-xs font-normal text-muted">{p.slug}</span>
+          <span className="block truncate font-mono text-xs font-normal text-muted">{p.sku ?? p.slug}</span>
         </span>
       </span>
     ),
   },
-  { key: "category", header: "Category", cell: (p) => CATEGORIES[p.category as CategoryId]?.name ?? p.category },
+  { key: "category", header: "Category", cell: (p) => masterLabel(categories, p.category) },
   { key: "price", header: "Price", numeric: true, cell: (p) => formatINR(p.price) },
   { key: "mrp", header: "MRP", numeric: true, defaultHidden: true, cell: (p) => <span className="text-muted">{formatINR(p.mrp)}</span> },
-  { key: "stock", header: "Stock", numeric: true, cell: (p) => <Stock n={p.stock} /> },
+  { key: "stock", header: "Stock", numeric: true, cell: (p) => <StockLevel n={p.stock} lowAt={lowAt} criticalAt={criticalAt} /> },
   { key: "state", header: "Status", card: "aside", cell: (p) => <ProductState active={p.active} deleted={!!p.deletedAt} /> },
   { key: "featured", header: "Featured", card: "none", cell: (p) => (p.featured ? "Yes" : <span className="text-muted">No</span>) },
   { key: "updated", header: "Updated", defaultHidden: true, card: "none", cell: (p) => <span className="text-muted">{shortDate(p.updatedAt)}</span> },
 ];
 
 export default function Products() {
-  const filters = useFilters(FILTERS);
+  const categories = useMasters("category");
+  const { lowStockAt, criticalStockAt } = useSettings();
+  const filterDefs = useMemo(() => filtersFor(categories, lowStockAt), [categories, lowStockAt]);
+  const allColumns = useMemo(() => columnsFor(categories, lowStockAt, criticalStockAt), [categories, lowStockAt, criticalStockAt]);
+  const filters = useFilters(filterDefs);
   const list = useInfiniteList<ProductRow>("products");
-  const picker = useColumnPicker("lux-admin-columns-products", COLUMNS);
+  const picker = useColumnPicker("lux-admin-columns-products", allColumns);
   const queryClient = useQueryClient();
   const [restoring, setRestoring] = useState<ProductRow | null>(null);
   const showingDeleted = filters.get("state") === "deleted";
@@ -128,7 +125,7 @@ export default function Products() {
           </ButtonLink>
         }
       />
-      <Toolbar filters={filters} searchLabel="Search products" searchPlaceholder="e.g. night cream or rosemary-oil" picker={<ColumnPicker picker={picker} />} />
+      <Toolbar filters={filters} searchLabel="Search products" searchPlaceholder="e.g. night cream, slug or SKU" picker={<ColumnPicker picker={picker} />} />
       <ListView
         list={list}
         columns={columns}

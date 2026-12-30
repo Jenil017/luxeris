@@ -17,6 +17,8 @@ export const qk = {
   list: (resource: string, params: string) => ["list", resource, params] as const,
   order: (id: string) => ["order", id] as const,
   product: (id: string) => ["product", id] as const,
+  settings: ["settings"] as const,
+  masters: (kind: string) => ["masters", kind] as const,
 };
 
 const sameYear = (d: Date) => d.getFullYear() === new Date().getFullYear();

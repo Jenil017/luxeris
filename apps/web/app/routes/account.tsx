@@ -1,7 +1,8 @@
 import type { Route } from "./+types/account";
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { api, humanizeError } from "@lux/ui/api";
+import { api } from "@lux/ui/api";
+import { showError } from "@lux/ui/error-dialog";
 import { signOut } from "@lux/ui/api";
 import RequireRole from "@lux/ui/require-role";
 import { formatINR } from "@lux/core/format";
@@ -102,7 +103,6 @@ function AccountContent() {
   const [data, setData] = useState<AccountData | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [mutating, setMutating] = useState<string | null>(null);
-  const [mutationError, setMutationError] = useState<string | null>(null);
   const detailsRef = useRef<HTMLDetailsElement>(null);
   const [addFormKey, setAddFormKey] = useState(0);
 
@@ -119,14 +119,11 @@ function AccountContent() {
 
   async function mutate(id: string, fn: () => Promise<unknown>) {
     setMutating(id);
-    setMutationError(null);
     try {
       await fn();
       await refetch();
     } catch (err) {
-      setMutationError(
-        humanizeError(err, "Something went wrong. Please try again."),
-      );
+      showError(err);
     } finally {
       setMutating(null);
     }
@@ -186,11 +183,6 @@ function AccountContent() {
         </button>
       </div>
 
-      {mutationError ? (
-        <p role="alert" className="mt-4 rounded-lg bg-berry/10 px-3 py-2 text-sm text-berry">
-          {mutationError}
-        </p>
-      ) : null}
 
       {/* Latest order — quick-glance status + jump straight to tracking */}
       {orders.length > 0 ? (

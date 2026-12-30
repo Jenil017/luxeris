@@ -5,11 +5,16 @@ import { users, addresses, orders, orderItems, orderEvents } from "@lux/core/db/
 import { listSessions, revokeOtherSessions, revokeUserSession } from "@lux/core/session";
 import { getOrderWithDetail } from "@lux/core/order-detail";
 import { CUSTOMER_CANCELLABLE, orderIdFromNumber } from "@lux/core/orders";
-import { returnStock } from "@lux/core/stock";
+import { paymentOptions } from "@lux/core/order-create";
+import { notifyOrderCancelled } from "@lux/core/notify";
+import { getMasters } from "@lux/core/settings";
+import { returnStock, STOCK_LINE } from "@lux/core/stock";
 import { cancelShipOrder, ShiprocketError } from "@lux/core/shiprocket";
-import { field, PHONE_RE, PINCODE_RE, requireRole, type AppEnv, type Ctx } from "../lib";
+import { field, PHONE_RE, PINCODE_RE, readJson, requireRole, type AppEnv, type Ctx } from "../lib";
 
 const userIdOf = (c: Ctx) => Number(c.get("session").sub);
+const NOT_CANCELLABLE =
+  "This order has already shipped or been cancelled, so it can't be cancelled here. Message us on WhatsApp for help.";
 
 async function loadUser(userId: number) {
   const [user] = await db
@@ -50,14 +55,19 @@ export const account = new Hono<AppEnv>()
   // Checkout prefill: default address, falling back to the profile.
   .get("/checkout", async (c) => {
     const userId = userIdOf(c);
-    const user = await loadUser(userId);
+    const [user, [addr], payments] = await Promise.all([
+      loadUser(userId),
+      db
+        .select()
+        .from(addresses)
+        .where(eq(addresses.userId, userId))
+        .orderBy(desc(addresses.isDefault))
+        .limit(1),
+      paymentOptions(userId),
+    ]);
     if (!user) return c.json({ error: "Unauthorized" }, 401);
-    const [addr] = await db
-      .select()
-      .from(addresses)
-      .where(eq(addresses.userId, userId))
-      .orderBy(desc(addresses.isDefault))
-      .limit(1);
+    // Flat prefill fields + `payments`, so a storefront build from before
+    // `payments` existed keeps working while web and API deploy separately.
     return c.json({
       fullName: addr?.name || user.name || "",
       email: user.email || "",
@@ -66,6 +76,7 @@ export const account = new Hono<AppEnv>()
       city: addr?.city || "",
       state: addr?.state || "",
       pincode: addr?.pincode || "",
+      payments,
     });
   })
 
@@ -74,7 +85,11 @@ export const account = new Hono<AppEnv>()
     const id = orderIdFromNumber(c.req.param("number"));
     const detail = id ? await getOrderWithDetail(id) : null;
     if (!detail || detail.order.userId !== userIdOf(c)) return c.json({ error: "Not found" }, 404);
-    return c.json(detail);
+    // The reasons to pick from, only while the customer can still cancel.
+    const cancelReasons = CUSTOMER_CANCELLABLE.includes(detail.order.status)
+      ? (await getMasters("cancel_reason")).map((r) => ({ key: r.key, label: r.label }))
+      : [];
+    return c.json({ ...detail, cancelReasons });
   })
 
   // Customer self-cancel before the order ships. The conditional UPDATE is the
@@ -83,12 +98,22 @@ export const account = new Hono<AppEnv>()
     const id = orderIdFromNumber(c.req.param("number"));
     if (!id) return c.json({ error: "Not found" }, 404);
     const [booked] = await db
-      .select({ shipOrderId: orders.shipOrderId })
+      .select({ shipOrderId: orders.shipOrderId, status: orders.status })
       .from(orders)
       .where(and(eq(orders.id, id), eq(orders.userId, userIdOf(c))))
       .limit(1);
+    if (!booked) return c.json({ error: "Not found" }, 404);
+    if (!CUSTOMER_CANCELLABLE.includes(booked.status)) return c.json({ error: NOT_CANCELLABLE }, 409);
+
+    // A sent reason must be one of the admin's active cancel reasons. The storefront
+    // always sends one; a request without any (an older storefront build) still cancels.
+    const body = (await readJson(c.req.raw)) as { reason?: unknown } | undefined;
+    const reasons = body?.reason === undefined ? [] : await getMasters("cancel_reason");
+    const reason = reasons.find((r) => r.key === body?.reason) ?? null;
+    if (body?.reason !== undefined && !reason) return c.json({ error: "Please choose a reason for cancelling." }, 400);
+
     // A courier is booked: cancel it on Shiprocket first, or it still collects the parcel.
-    if (booked?.shipOrderId) {
+    if (booked.shipOrderId) {
       try {
         await cancelShipOrder(booked.shipOrderId);
       } catch (err) {
@@ -106,27 +131,27 @@ export const account = new Hono<AppEnv>()
           inArray(orders.status, [...CUSTOMER_CANCELLABLE]),
         ),
       )
-      .returning({ paymentMethod: orders.paymentMethod, paymentStatus: orders.paymentStatus });
-    if (!won) {
-      const [o] = await db
-        .select({ userId: orders.userId })
-        .from(orders)
-        .where(eq(orders.id, id))
-        .limit(1);
-      if (!o || o.userId !== userIdOf(c)) return c.json({ error: "Not found" }, 404);
-      return c.json({ error: "This order has already shipped or been cancelled, so it can't be cancelled here. Message us on WhatsApp for help." }, 409);
-    }
+      .returning({ paymentMethod: orders.paymentMethod, paymentStatus: orders.paymentStatus, total: orders.total, customerName: orders.customerName });
+    // Lost the race to a ship or an admin cancel in between.
+    if (!won) return c.json({ error: NOT_CANCELLABLE }, 409);
     const items = await db
-      .select({ slug: orderItems.slug, qty: orderItems.qty })
+      .select(STOCK_LINE)
       .from(orderItems)
       .where(eq(orderItems.orderId, id));
     // ponytail: not in one batch with the status change; if this fails the order
     // is cancelled but unrestocked. Fold into one statement batch if it ever bites.
     await db.batch([
-      db.insert(orderEvents).values({ orderId: id, status: "cancelled", note: "Cancelled by the customer" }),
-      ...returnStock(items),
+      db.insert(orderEvents).values({
+        orderId: id,
+        status: "cancelled",
+        note: reason ? `Cancelled by the customer: ${reason.label}` : "Cancelled by the customer",
+      }),
+      ...returnStock(items, { reason: "cancel", orderId: id, actor: `customer:${userIdOf(c)}` }),
     ]);
     const refundDue = won.paymentMethod === "cashfree" && won.paymentStatus === "paid";
+    c.executionCtx.waitUntil(
+      notifyOrderCancelled({ id, total: won.total, customerName: won.customerName, reason: reason?.label ?? null, refundDue }),
+    );
     return c.json({ ok: true, refundDue });
   })
 

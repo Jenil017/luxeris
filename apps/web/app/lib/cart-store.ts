@@ -18,7 +18,8 @@ export interface CartLine {
 }
 
 /** Highest quantity a line may hold. */
-export const lineLimit = (line: Pick<CartLine, "maxQty">) => line.maxQty ?? 99;
+// Orders never stop at stock (D-11); 10 per line keeps a typo from ordering 99.
+export const lineLimit = (line: Pick<CartLine, "maxQty">) => Math.min(line.maxQty ?? 10, 10);
 
 // Versioned + namespaced key: bump the suffix if CartLine ever changes shape.
 const STORAGE_KEY = "luxe.cart.v1";

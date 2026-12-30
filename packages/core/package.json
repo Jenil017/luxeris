@@ -11,9 +11,11 @@
     "db:push": "drizzle-kit push",
     "db:studio": "drizzle-kit studio",
     "db:seed": "tsx scripts/seed.ts",
+    "db:seed-config": "tsx scripts/seed-config.ts",
     "lint": "eslint src scripts"
   },
   "dependencies": {
+    "@block65/webcrypto-web-push": "^2.0.0",
     "@libsql/client": "^0.18.0",
     "drizzle-orm": "^0.45.4",
     "jose": "^6.2.14"

@@ -3,11 +3,12 @@ import { useEffect, useRef } from "react";
 import { useCart } from "./cart-context";
 import { formatINR } from "@lux/core/format";
 import { BagIcon, MinusIcon, PlusIcon, XIcon } from "@lux/ui/icons";
-import { FREE_SHIP_THRESHOLD } from "@lux/core/shipping";
+import { useStore } from "~/lib/store";
 import { lineLimit } from "~/lib/cart-store";
 
 export default function CartDrawer() {
   const { isOpen, closeCart, lines, count, subtotal, updateQty, removeItem } = useCart();
+  const { freeShipThreshold } = useStore();
   const ref = useRef<HTMLDialogElement>(null);
 
   // Native modal dialog: focus moves in, is trapped, Escape closes it, and
@@ -19,8 +20,8 @@ export default function CartDrawer() {
     if (!isOpen && dialog.open) dialog.close();
   }, [isOpen]);
 
-  const remaining = Math.max(0, FREE_SHIP_THRESHOLD - subtotal);
-  const progress = Math.min(100, Math.round((subtotal / FREE_SHIP_THRESHOLD) * 100));
+  const remaining = Math.max(0, freeShipThreshold - subtotal);
+  const progress = Math.min(100, Math.round((subtotal / freeShipThreshold) * 100));
 
   return (
     <dialog

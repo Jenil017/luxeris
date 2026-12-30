@@ -6,6 +6,7 @@
     "./api": "./src/api.ts",
     "./session": "./src/session.ts",
     "./errors": "./src/errors.ts",
+    "./error-dialog": "./src/error-dialog.tsx",
     "./icons": "./src/icons.tsx",
     "./order-tracker": "./src/order-tracker.tsx",
     "./password-input": "./src/password-input.tsx",

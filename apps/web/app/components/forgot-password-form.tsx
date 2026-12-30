@@ -1,18 +1,17 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import { api, humanizeError } from "@lux/ui/api";
+import { api } from "@lux/ui/api";
+import { showError } from "@lux/ui/error-dialog";
 
 const inputClass =
   "mt-1.5 min-h-12 w-full rounded-xl border bg-cream px-4 text-base outline-none transition-colors focus:border-ink aria-invalid:border-berry sm:text-sm";
 
 export default function ForgotPasswordForm() {
   const [notice, setNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setError(null);
     setPending(true);
     try {
       const data = await api<{ notice: string }>("/auth/forgot-password", {
@@ -21,9 +20,7 @@ export default function ForgotPasswordForm() {
       });
       setNotice(data.notice);
     } catch (err) {
-      setError(
-        humanizeError(err, "Something went wrong. Please try again."),
-      );
+      showError(err);
     } finally {
       setPending(false);
     }
@@ -52,12 +49,6 @@ export default function ForgotPasswordForm() {
               required
             />
           </label>
-
-          {error ? (
-            <p role="alert" className="rounded-lg bg-berry/10 px-3 py-2 text-sm text-berry">
-              {error}
-            </p>
-          ) : null}
 
           <button
             type="submit"

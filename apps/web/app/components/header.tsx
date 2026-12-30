@@ -1,22 +1,21 @@
 import { Link, useLocation } from "react-router";
 import { useEffect, useState } from "react";
 import { useCart } from "./cart-context";
-import { FREE_SHIP_THRESHOLD } from "@lux/core/shipping";
+import { useCategories, useStore } from "~/lib/store";
 import { formatINR } from "@lux/core/format";
 import { BagIcon, MenuIcon, UserIcon, XIcon } from "@lux/ui/icons";
 import { Logo } from "./logo";
 
-const NAV = [
-  { href: "/shop", label: "Shop all" },
-  { href: "/shop?category=skincare", label: "Skincare" },
-  { href: "/shop?category=haircare", label: "Haircare" },
-  { href: "/shop?category=homecare", label: "Home care" },
-  { href: "/shop?category=wellness", label: "Wellness" },
-  { href: "/about", label: "About" },
-];
 
 export default function Header() {
   const { count, hydrated, openCart } = useCart();
+  const store = useStore();
+  const categories = useCategories();
+  const nav = [
+    { href: "/shop", label: "Shop all" },
+    ...categories.map((c) => ({ href: `/shop?category=${c.id}`, label: c.name })),
+    { href: "/about", label: "About" },
+  ];
   const { pathname, search } = useLocation();
   // Menu remembers the page it was opened on, so navigating closes it.
   const [openOn, setOpenOn] = useState<string | null>(null);
@@ -40,7 +39,7 @@ export default function Header() {
   return (
     <header className="sticky top-0 z-[var(--z-sticky)] border-b border-line bg-cream/90 backdrop-blur-md">
       <p className="bg-primary px-4 py-2 text-center text-xs font-medium text-cream">
-        Cash on Delivery across India · Free delivery over {formatINR(FREE_SHIP_THRESHOLD)}
+        {store.codEnabled ? "Cash on Delivery across India · " : ""}Free delivery over {formatINR(store.freeShipThreshold)}
       </p>
 
       <div className="mx-auto grid max-w-7xl grid-cols-[1fr_auto_1fr] items-center px-2 sm:px-4 md:flex md:justify-between md:gap-8 md:px-6">
@@ -65,7 +64,7 @@ export default function Header() {
         </Link>
 
         <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
-          {NAV.map((item) => (
+          {nav.map((item) => (
             <NavLink key={item.href} item={item} active={here === item.href} />
           ))}
         </nav>
@@ -104,7 +103,7 @@ export default function Header() {
           className="animate-fade-up absolute inset-x-0 top-full h-[calc(100dvh-100%)] overflow-y-auto border-t border-line bg-cream px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-2 md:hidden"
         >
           <ul>
-            {NAV.map((item) => (
+            {nav.map((item) => (
               <li key={item.href} className="border-b border-line">
                 <Link
                   to={item.href}
@@ -136,7 +135,7 @@ export default function Header() {
   );
 }
 
-function NavLink({ item, active }: { item: (typeof NAV)[number]; active: boolean }) {
+function NavLink({ item, active }: { item: { href: string; label: string }; active: boolean }) {
   return (
     <Link
       to={item.href}

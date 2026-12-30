@@ -8,7 +8,7 @@ import { orderEvents, orderItems, orders, products } from "@lux/core/db/schema";
 import { auditStatement } from "@lux/core/audit";
 import { sendOrderStatusEmail } from "@lux/core/email";
 import { nextStatuses, orderNumber } from "@lux/core/orders";
-import { returnStock } from "@lux/core/stock";
+import { returnStock, STOCK_LINE } from "@lux/core/stock";
 import {
   assignAwb,
   cancelAwb,
@@ -245,7 +245,9 @@ export const shipping = new Hono<AppEnv>()
     const want = process.env.SHIPROCKET_WEBHOOK_TOKEN ?? "";
     if (!want || !sameToken(c.req.header("x-api-key") ?? "", want)) return c.text("unauthorized", 401);
     const body = (await c.req.json().catch(() => null)) as TrackingBody | null;
-    const awb = str(body?.awb, 60);
+    // Shiprocket's sample sends the AWB as text, but some couriers' AWBs arrive as
+    // JSON numbers: accept both (an integer only, never 1e+21 style).
+    const awb = Number.isSafeInteger(body?.awb) ? String(body?.awb) : str(body?.awb, 60);
     if (!awb || awb === TEST_AWB) return c.text("ok");
 
     const [o] = await db
@@ -280,10 +282,10 @@ export const shipping = new Hono<AppEnv>()
     if (!won || !moving || !next) return c.text("ok");
 
     // A parcel coming back goes back into stock, once (the conditional UPDATE above won).
-    const items = next === "rto" ? await db.select({ slug: orderItems.slug, qty: orderItems.qty }).from(orderItems).where(eq(orderItems.orderId, o.id)) : [];
+    const items = next === "rto" ? await db.select(STOCK_LINE).from(orderItems).where(eq(orderItems.orderId, o.id)) : [];
     await db.batch([
       db.insert(orderEvents).values({ orderId: o.id, status: next, note }),
-      ...returnStock(items),
+      ...returnStock(items, { reason: "rto", orderId: o.id, actor: "shiprocket" }),
       auditStatement({
         actor: "shiprocket",
         action: "order_status",

@@ -32,7 +32,7 @@ export const GENERAL_FAQS: Faq[] = [
   },
 ];
 
-export const CATEGORY_FAQS: Record<CategoryId, Faq[]> = {
+export const CATEGORY_FAQS: Partial<Record<CategoryId, Faq[]>> = {
   skincare: [
     {
       q: "How often should I use the night cream?",

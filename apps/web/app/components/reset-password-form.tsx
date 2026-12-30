@@ -1,7 +1,8 @@
 import PasswordInput from "@lux/ui/password-input";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { api, humanizeError } from "@lux/ui/api";
+import { api } from "@lux/ui/api";
+import { showError } from "@lux/ui/error-dialog";
 import { safeNext } from "~/lib/safe-next";
 
 const inputClass =
@@ -9,7 +10,6 @@ const inputClass =
 
 export default function ResetPasswordForm({ token }: { token: string }) {
   const navigate = useNavigate();
-  const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
   if (!token) {
@@ -30,7 +30,6 @@ export default function ResetPasswordForm({ token }: { token: string }) {
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setError(null);
     setPending(true);
     try {
       const data = await api<{ ok: boolean; next: string }>("/auth/reset-password", {
@@ -39,9 +38,7 @@ export default function ResetPasswordForm({ token }: { token: string }) {
       });
       navigate(safeNext(data.next) || "/login?reset=1");
     } catch (err) {
-      setError(
-        humanizeError(err, "Something went wrong. Please try again."),
-      );
+      showError(err);
       setPending(false);
     }
   }
@@ -69,12 +66,6 @@ export default function ResetPasswordForm({ token }: { token: string }) {
             At least 8 characters, with letters and numbers.
           </span>
         </label>
-
-        {error ? (
-          <p role="alert" className="rounded-lg bg-berry/10 px-3 py-2 text-sm text-berry">
-            {error}
-          </p>
-        ) : null}
 
         <button
           type="submit"

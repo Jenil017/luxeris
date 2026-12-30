@@ -1,6 +1,7 @@
 import { Link } from "react-router";
 import type { Route } from "./+types/about";
-import { SITE } from "@lux/core/site";
+import { storeLocation } from "@lux/core/store";
+import { useStore } from "~/lib/store";
 import { pageMeta } from "~/lib/meta";
 import { ArrowRightIcon } from "@lux/ui/icons";
 
@@ -33,16 +34,17 @@ const PRACTICES = [
 ];
 
 export default function AboutPage() {
+  const store = useStore();
   return (
     <div>
       <section className="mx-auto max-w-7xl px-4 pb-16 pt-10 sm:px-6 sm:pt-16 md:pb-24">
         <h1 className="text-hero max-w-[14ch]">
-          Our own label, from <span className="text-primary">{SITE.location.split(",")[0]}.</span>
+          Our own label, from <span className="text-primary">{store.city}.</span>
         </h1>
         <p className="mt-8 max-w-[56ch] text-lg leading-relaxed text-muted sm:text-xl">
           Luxeris makes pomegranate night creams with retinol and bakuchiol, a rosemary
           shampoo, and a few home care and wellness essentials. We sell them directly through
-          this website and pack every order ourselves in {SITE.location}.
+          this website and pack every order ourselves in {storeLocation(store)}.
         </p>
       </section>
 

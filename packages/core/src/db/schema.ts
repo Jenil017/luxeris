@@ -1,4 +1,6 @@
-import { sqliteTable, text, integer, real, index } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, real, index, uniqueIndex } from "drizzle-orm/sqlite-core";
+import type { StoreSettings } from "../store";
+import type { MasterData } from "../masters";
 
 // SQLite (Turso) has no native boolean / timestamp / json types:
 //  - booleans   → integer 0/1 (mode "boolean")
@@ -108,7 +110,13 @@ export const products = sqliteTable("products", {
   id: id(),
   slug: text("slug").notNull().unique(),
   name: text("name").notNull(),
-  category: text("category").notNull(), // skincare | haircare | homecare | wellness
+  category: text("category").notNull(), // a `category` master key
+  // Stock-keeping unit for products sold in one size; variants carry their own.
+  sku: text("sku"),
+  taxClass: text("tax_class"), // a `tax_class` master key (HSN + GST rate)
+  returnable: bool("returnable").notNull().default(false),
+  exchangeable: bool("exchangeable").notNull().default(false),
+  returnWindowDays: integer("return_window_days").notNull().default(7),
   tagline: text("tagline").notNull().default(""),
   shortDescription: text("short_description").notNull().default(""),
   description: jsonList("description"),
@@ -119,6 +127,8 @@ export const products = sqliteTable("products", {
   mrp: integer("mrp").notNull(),
   rating: real("rating").notNull().default(0),
   reviewCount: integer("review_count").notNull().default(0),
+  // Units on hand. With variants it is the sum of their stock (kept in step by
+  // stock.ts). May go below 0: orders are never refused for stock (D-11).
   stock: integer("stock").notNull().default(0),
   // Packed weight of one unit, for the courier (Shiprocket charges per 500 g slab).
   weightGrams: integer("weight_grams").notNull().default(300),
@@ -133,7 +143,7 @@ export const products = sqliteTable("products", {
   updatedAt: ts("updated_at")
     .notNull()
     .$defaultFn(() => new Date()),
-}, (t) => [index("products_category_idx").on(t.category), index("products_active_idx").on(t.active, t.deletedAt)]);
+}, (t) => [index("products_category_idx").on(t.category), index("products_active_idx").on(t.active, t.deletedAt), uniqueIndex("products_sku_idx").on(t.sku)]);
 
 export const productVariants = sqliteTable("product_variants", {
   id: id(),
@@ -144,8 +154,29 @@ export const productVariants = sqliteTable("product_variants", {
   label: text("label").notNull(),
   price: integer("price").notNull(),
   mrp: integer("mrp").notNull(),
+  sku: text("sku"),
+  stock: integer("stock").notNull().default(0),
   sortOrder: integer("sort_order").notNull().default(0),
-}, (t) => [index("product_variants_product_idx").on(t.productId)]);
+}, (t) => [index("product_variants_product_idx").on(t.productId), uniqueIndex("product_variants_sku_idx").on(t.sku)]);
+
+// Every stock change, with why. `balance` is the unit's stock right after it.
+export const stockMovements = sqliteTable(
+  "stock_movements",
+  {
+    id: id(),
+    productId: integer("product_id").notNull(),
+    variantId: integer("variant_id"),
+    change: integer("change").notNull(),
+    balance: integer("balance").notNull(),
+    // opening | order | cancel | edit | return | rto | restock | adjust | damage
+    reason: text("reason").notNull(),
+    orderId: integer("order_id"),
+    note: text("note"),
+    actor: text("actor").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("stock_movements_product_idx").on(t.productId, t.createdAt), index("stock_movements_order_idx").on(t.orderId)],
+);
 
 /* ------------------------------- Orders ------------------------------ */
 // All money columns are whole rupees (INR), stored as integers.
@@ -199,6 +230,7 @@ export const orderItems = sqliteTable("order_items", {
   slug: text("slug").notNull(),
   name: text("name").notNull(),
   variantLabel: text("variant_label"),
+  variantKey: text("variant_key"), // which variant's stock it drew from; null = single-size product
   price: integer("price").notNull(), // unit price in INR
   qty: integer("qty").notNull(),
 }, (t) => [index("order_items_order_idx").on(t.orderId)]);
@@ -228,6 +260,40 @@ export const paymentIntents = sqliteTable("payment_intents", {
   status: text("status").notNull().default("pending"),
   createdAt: createdAt(),
 }, (t) => [index("payment_intents_user_idx").on(t.userId)]);
+
+/* ---------------------------- Notifications --------------------------- */
+// In-app bell rows are the source of truth; web push is a best-effort nudge on
+// top (docs/DECISIONS.md D-12). `user_id` is the session subject ("admin").
+
+// One row per browser push endpoint; re-subscribing upserts on the endpoint and
+// rebinds it to whoever is signed in.
+export const pushSubscriptions = sqliteTable(
+  "push_subscriptions",
+  {
+    id: id(),
+    userId: text("user_id").notNull(),
+    endpoint: text("endpoint").notNull(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("push_subscriptions_endpoint_idx").on(t.endpoint), index("push_subscriptions_user_idx").on(t.userId)],
+);
+
+export const notifications = sqliteTable(
+  "notifications",
+  {
+    id: id(),
+    userId: text("user_id").notNull(),
+    type: text("type").notNull(), // order_placed | order_cancelled
+    title: text("title").notNull(),
+    body: text("body"),
+    url: text("url"), // deep link, used by the bell row and notificationclick
+    readAt: ts("read_at"), // null = unread
+    createdAt: createdAt(),
+  },
+  (t) => [index("notifications_user_read_idx").on(t.userId, t.readAt), index("notifications_user_created_idx").on(t.userId, t.createdAt)],
+);
 
 // Append-only audit trail of admin changes. No FKs: the log must outlive what it
 // describes. Never store secrets here.
@@ -271,6 +337,38 @@ export const analyticsEvents = sqliteTable("analytics_events", {
   paymentMethod: text("payment_method"), // cod | cashfree, on order_placed
   createdAt: createdAt(),
 }, (t) => [index("analytics_events_name_idx").on(t.name, t.createdAt)]);
+
+/* ---------------------------- Configuration --------------------------- */
+
+// Store settings, one row (id = 1). Stored as JSON and merged over
+// DEFAULT_STORE on read, so a new setting needs no migration.
+export const storeSettings = sqliteTable("store_settings", {
+  id: integer("id").primaryKey(),
+  data: text("data", { mode: "json" }).$type<Partial<StoreSettings>>().notNull(),
+  updatedAt: ts("updated_at")
+    .notNull()
+    .$defaultFn(() => new Date()),
+});
+
+// Admin-managed reference lists (MASTERS registry in `masters.ts`). Rows are
+// never deleted, only switched off, because products and orders refer to keys.
+export const masters = sqliteTable(
+  "masters",
+  {
+    id: id(),
+    kind: text("kind").notNull(),
+    key: text("key").notNull(),
+    label: text("label").notNull(),
+    sortOrder: integer("sort_order").notNull().default(0),
+    active: bool("active").notNull().default(true),
+    data: text("data", { mode: "json" }).$type<MasterData>().notNull().$defaultFn(() => ({})),
+    createdAt: createdAt(),
+    updatedAt: ts("updated_at")
+      .notNull()
+      .$defaultFn(() => new Date()),
+  },
+  (t) => [uniqueIndex("masters_kind_key_idx").on(t.kind, t.key), index("masters_kind_sort_idx").on(t.kind, t.active, t.sortOrder)],
+);
 
 export type Order = typeof orders.$inferSelect;
 export type NewOrder = typeof orders.$inferInsert;

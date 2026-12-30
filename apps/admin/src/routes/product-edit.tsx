@@ -3,6 +3,7 @@ import { useNavigate, useParams } from "react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@lux/ui/api";
 import ProductForm from "../components/admin/product-form";
+import StockPanel from "../components/admin/stock-panel";
 import { Button, buttonClass } from "../components/ui/button";
 import { ConfirmDialog } from "../components/ui/confirm-dialog";
 import { ExternalIcon } from "../components/ui/icons";
@@ -113,6 +114,11 @@ function EditProduct({ id }: { id: string }) {
           This product is deleted, so it's hidden from the store and the product list. Restore it to bring it back (as inactive).
         </p>
       ) : null}
+      {deleted ? null : (
+        <div className="mb-4">
+          <StockPanel productId={id} />
+        </div>
+      )}
       <ProductForm key={p.id} detail={data} />
       <ConfirmDialog
         open={confirm !== null}

@@ -1,11 +1,12 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { createBrowserRouter, Link, useRouteError } from "react-router";
+import { createBrowserRouter, Link } from "react-router";
 import { RouterProvider } from "react-router/dom";
 import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ApiError, humanizeError } from "@lux/ui/api";
+import { ApiError } from "@lux/ui/api";
+import { ErrorDialog, showError } from "@lux/ui/error-dialog";
 import RequireRole from "@lux/ui/require-role";
-import { toast, Toaster } from "./components/ui/toast";
+import { Toaster } from "./components/ui/toast";
 import { EmptyState } from "./components/ui/page";
 import Shell, { type RouteHandle } from "./routes/layout";
 import Login from "./routes/login";
@@ -15,6 +16,8 @@ import OrderDetail from "./routes/order-detail";
 import Products from "./routes/products";
 import ProductEdit from "./routes/product-edit";
 import Customers from "./routes/customers";
+import Settings from "./routes/settings";
+import MasterConfig from "./routes/master-config";
 import "./index.css";
 
 const queryClient = new QueryClient({
@@ -25,13 +28,17 @@ const queryClient = new QueryClient({
       retry: (count, err) => !(err instanceof ApiError && err.status >= 400 && err.status < 500) && count < 2,
     },
   },
-  // One error surface for every failed mutation; field errors render inline too.
-  mutationCache: new MutationCache({ onError: (err) => toast(humanizeError(err), "error") }),
+  // One error surface for every failed mutation. A 400 with per-field messages
+  // renders inline next to those fields instead (the form focuses the first one).
+  mutationCache: new MutationCache({
+    onError: (err) => {
+      if (err instanceof ApiError && Object.keys(err.fieldErrors).length) return;
+      showError(err);
+    },
+  }),
 });
 
 function RouteError() {
-  const error = useRouteError();
-  console.error(error);
   return (
     <EmptyState
       title="Something went wrong on this page."
@@ -64,6 +71,8 @@ const router = createBrowserRouter([
           { path: "products/new", element: <ProductEdit />, ...page("New product") },
           { path: "products/:id", element: <ProductEdit />, ...page("Edit product") },
           { path: "customers", element: <Customers />, ...page("Customers") },
+          { path: "master-config/:master?", element: <MasterConfig />, ...page("Master config") },
+          { path: "settings", element: <Settings />, ...page("Settings") },
           {
             path: "*",
             ...page("Not found"),
@@ -86,6 +95,7 @@ createRoot(document.getElementById("root")!).render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
       <Toaster />
+      <ErrorDialog />
     </QueryClientProvider>
   </StrictMode>,
 );

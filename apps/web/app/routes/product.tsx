@@ -3,10 +3,11 @@ import { track } from "~/lib/track";
 import { useEffect } from "react";
 import type { Route } from "./+types/product";
 import { getByCategory, getProduct } from "@lux/core/catalog";
-import { CATEGORIES } from "@lux/core/products";
+import { getCategories } from "@lux/core/settings";
 import { getReviews, summarize } from "@lux/core/reviews";
 import { CATEGORY_FAQS } from "@lux/core/faqs";
 import { SITE } from "@lux/core/site";
+import { useStore } from "~/lib/store";
 import { breadcrumbLd, faqLd, productLd } from "~/lib/seo";
 import { pageMeta } from "~/lib/meta";
 import Stars from "~/components/stars";
@@ -22,7 +23,7 @@ export async function loader({ params }: Route.LoaderArgs) {
   const product = await getProduct(params.slug);
   if (!product) throw data(null, { status: 404 });
 
-  const category = CATEGORIES[product.category];
+  const category = (await getCategories()).find((c) => c.id === product.category) ?? { id: product.category, name: "Shop", blurb: "" };
   const related = (await getByCategory(product.category))
     .filter((p) => p.slug !== product.slug)
     .slice(0, 4);
@@ -40,7 +41,6 @@ export const meta: Route.MetaFunction = (args) => {
   const { product } = loaderData;
   const url = `/products/${product.slug}`;
   const images: string[] = product.gallery?.length ? product.gallery : [product.image];
-  const inStock = (product.stock ?? 1) > 0;
 
   return [
     ...pageMeta({
@@ -55,7 +55,7 @@ export const meta: Route.MetaFunction = (args) => {
     { property: "product:price:currency", content: "INR" },
     {
       property: "product:availability",
-      content: inStock ? "in stock" : "out of stock",
+      content: (product.stock ?? 1) > 0 ? "in stock" : "backorder",
     },
     // Extra OG image entries for multi-image galleries
     ...images
@@ -69,6 +69,7 @@ export const meta: Route.MetaFunction = (args) => {
 
 export default function ProductPage({ loaderData }: Route.ComponentProps) {
   const { product, category, related, reviews, summary, faqs } = loaderData;
+  const store = useStore();
   useEffect(() => track({ name: "product_view", slug: product.slug }), [product.slug]);
 
   const breadcrumb = breadcrumbLd([
@@ -80,7 +81,7 @@ export default function ProductPage({ loaderData }: Route.ComponentProps) {
 
   return (
     <div className="mx-auto max-w-7xl px-4 pb-8 pt-4 sm:px-6 sm:pt-6">
-      <JsonLd data={productLd(product, summary)} />
+      <JsonLd data={productLd(product, summary, store, category.name)} />
       <JsonLd data={breadcrumb} />
       {faqs.length ? <JsonLd data={faqLd(faqs)} /> : null}
 

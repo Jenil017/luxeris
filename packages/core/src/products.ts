@@ -27,7 +27,9 @@ import type { CategoryId, CategoryMeta, Product } from "./types";
  * ------------------------------------------------------------------ */
 
 
-export const CATEGORIES: Record<CategoryId, CategoryMeta> = {
+// Starting categories for `db:seed-config` only. The live list is the
+// `category` master (getCategories in settings.ts).
+export const SEED_CATEGORIES: Record<CategoryId, CategoryMeta> = {
   skincare: {
     id: "skincare",
     name: "Skincare",

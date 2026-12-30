@@ -2,7 +2,6 @@ import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@lux/ui/api";
-import { CATEGORIES } from "@lux/core/products";
 import { Button, ButtonLink } from "../ui/button";
 import { Checkbox, controlClass, Field, textareaClass } from "../ui/field";
 import { Panel } from "../ui/page";
@@ -10,6 +9,8 @@ import { toast } from "../ui/toast";
 import { qk } from "../../lib";
 import type { ProductDetail } from "../../types";
 import ImageUploader from "./image-uploader";
+import VariantEditor from "./variant-editor";
+import { useMasters } from "../../use-config";
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -63,10 +64,11 @@ export default function ProductForm({ detail }: { detail?: ProductDetail }) {
       return next;
     });
 
-  const variantsText = (detail?.variants ?? [])
-    .toSorted((a, b) => a.sortOrder - b.sortOrder)
-    .map((v) => `${v.variantKey} | ${v.label} | ${v.price} | ${v.mrp}`)
-    .join("\n");
+  // Active entries, plus the product's own one if it was since switched off.
+  const pick = (rows: ReturnType<typeof useMasters>, current?: string | null) => rows.filter((r) => r.active || r.key === current);
+  const categories = pick(useMasters("category"), p?.category);
+  const taxClasses = pick(useMasters("tax_class"), p?.taxClass);
+  const hasSizes = (detail?.variants.length ?? 0) > 0;
 
   return (
     <form ref={formRef} onSubmit={onSubmit} className="space-y-4">
@@ -96,13 +98,28 @@ export default function ProductForm({ detail }: { detail?: ProductDetail }) {
               <option value="" disabled>
                 Choose a category
               </option>
-              {Object.values(CATEGORIES).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
+              {categories.map((c) => (
+                <option key={c.key} value={c.key}>
+                  {c.label}
                 </option>
               ))}
             </select>
           )}
+        </Field>
+        <Field label="Tax class" error={errors.taxClass} hint="HSN code and GST rate printed on invoices">
+          {(a) => (
+            <select {...a} name="taxClass" defaultValue={p?.taxClass ?? ""} className={controlClass}>
+              <option value="">Not set</option>
+              {taxClasses.map((t) => (
+                <option key={t.key} value={t.key}>
+                  {t.label} · HSN {String(t.data.hsn ?? "")}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+        <Field label="SKU" error={errors.sku} hint={hasSizes ? "Sizes have their own SKUs below" : "Your stock code, e.g. LX-NC-50"}>
+          {(a) => <input {...a} name="sku" defaultValue={p?.sku ?? ""} maxLength={40} disabled={hasSizes} placeholder="e.g. LX-NC-50" className={`${controlClass} uppercase disabled:bg-cream-dark`} />}
         </Field>
         <Field label="Badges" hint="Comma separated">
           {(a) => <input {...a} name="badges" defaultValue={(p?.badges ?? []).join(", ")} placeholder="e.g. Bestseller, New" className={controlClass} />}
@@ -126,15 +143,17 @@ export default function ProductForm({ detail }: { detail?: ProductDetail }) {
       </Section>
 
       <Section title="Pricing & stock">
-        <Field label="Price (₹)" required error={errors.price} hint="What the customer pays">
+        <Field label="Price (₹)" required error={errors.price} hint={hasSizes ? "Taken from the cheapest size" : "What the customer pays"}>
           {(a) => <input {...a} name="price" type="number" inputMode="numeric" min={0} step={1} defaultValue={p?.price} placeholder="e.g. 899" className={controlClass} />}
         </Field>
         <Field label="MRP (₹)" required error={errors.mrp} hint="Shown struck through when higher than the price">
           {(a) => <input {...a} name="mrp" type="number" inputMode="numeric" min={0} step={1} defaultValue={p?.mrp} placeholder="e.g. 1199" className={controlClass} />}
         </Field>
-        <Field label="Stock" required error={errors.stock} hint="Units on hand; 0 shows as sold out">
-          {(a) => <input {...a} name="stock" type="number" inputMode="numeric" min={0} step={1} defaultValue={p?.stock} placeholder="e.g. 25" className={controlClass} />}
-        </Field>
+        {p ? null : (
+          <Field label="Opening stock" error={errors.openingStock} hint="Units on hand now. Sizes take theirs below. Later changes: Adjust stock">
+            {(a) => <input {...a} name="openingStock" type="number" inputMode="numeric" min={0} step={1} defaultValue={0} placeholder="e.g. 25" className={controlClass} />}
+          </Field>
+        )}
         <Field label="Packed weight (g)" required error={errors.weightGrams} hint="One unit in its box; sets the courier charge">
           {(a) => <input {...a} name="weightGrams" type="number" inputMode="numeric" min={10} max={20000} step={10} defaultValue={p?.weightGrams ?? 300} placeholder="e.g. 250" className={controlClass} />}
         </Field>
@@ -183,18 +202,24 @@ export default function ProductForm({ detail }: { detail?: ProductDetail }) {
             <textarea {...a} name="ingredients" rows={2} defaultValue={p?.ingredients ?? ""} placeholder="e.g. Aqua, Punica Granatum Extract, Butyrospermum Parkii Butter…" className={textareaClass} />
           )}
         </Field>
-        <Field label="Variants" hint="One per line: key | label | price | MRP. Leave empty for a single size." className={wide}>
-          {(a) => (
-            <textarea
-              {...a}
-              name="variants"
-              rows={3}
-              defaultValue={variantsText}
-              spellCheck={false}
-              placeholder={"e.g. 50g | 50 g | 599 | 799\n100g | 100 g | 999 | 1299"}
-              className={`${textareaClass} font-mono`}
-            />
-          )}
+      </Section>
+
+      <Panel title="Sizes">
+        <div className="p-4 sm:p-5">
+          <p className="mb-3 text-sm text-muted">Sold in more than one size or pack? Add each with its own price, SKU and stock. Leave empty for a single size.</p>
+          <VariantEditor saved={detail?.variants ?? []} error={errors.variants} describedBy="variants-msg" />
+        </div>
+      </Panel>
+
+      <Section title="Returns and exchanges">
+        <div className="pb-4">
+          <Checkbox name="returnable" label="Returnable" hint="Customers can ask to return it for a refund" defaultChecked={p?.returnable ?? false} />
+        </div>
+        <div className="pb-4">
+          <Checkbox name="exchangeable" label="Exchangeable" hint="Customers can ask for a replacement" defaultChecked={p?.exchangeable ?? false} />
+        </div>
+        <Field label="Window (days after delivery)" error={errors.returnWindowDays} hint="How long a request stays open, 0 to 90">
+          {(a) => <input {...a} name="returnWindowDays" type="number" inputMode="numeric" min={0} max={90} defaultValue={p?.returnWindowDays ?? 7} placeholder="e.g. 7" className={controlClass} />}
         </Field>
       </Section>
 
