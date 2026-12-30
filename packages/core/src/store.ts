@@ -41,7 +41,7 @@ export const DEFAULT_STORE: StoreSettings = {
   address: "89 Mahadevnagar, behind Toyota showroom, Akhlol Jakat Naka",
   city: "Bhavnagar",
   state: "Gujarat",
-  pincode: "",
+  pincode: "364004",
   email: "luxeris.help@gmail.com",
   whatsapp: "917046245404",
   grievanceName: "",
