@@ -4,7 +4,7 @@
 // stale assets never linger after a deploy. A `fetch` handler is intentionally
 // present: Chromium requires one before it will fire `beforeinstallprompt`
 // (the event that powers our custom "Install app" card on /login).
-const CACHE_VERSION = "luxeris-v3"; // bumped: new logo, icons and offline page
+const CACHE_VERSION = "luxeris-v4"; // bumped: drop caches that held page data under /products/
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 const OFFLINE_URL = "/offline";
 
@@ -27,8 +27,9 @@ function isSensitive(pathname) {
 
 function isStaticAsset(pathname) {
   return (
-    pathname.startsWith("/assets/") || // Vite build output (replaces /_next/static/)
-    pathname.startsWith("/products/") ||
+    // Files only. Not "/products/": that also matches product pages' data
+    // requests, which must always come fresh from the network.
+    pathname.startsWith("/assets/") || // Vite build output (content-hashed)
     /\.(?:js|css|woff2?|ttf|otf|png|jpe?g|gif|svg|webp|avif|ico)$/.test(pathname)
   );
 }

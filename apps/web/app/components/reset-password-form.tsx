@@ -48,7 +48,7 @@ export default function ResetPasswordForm({ token }: { token: string }) {
       <h1 className="font-display text-4xl">Set a new password</h1>
       <p className="mt-2 text-muted">Choose a new password for your account.</p>
 
-      <form onSubmit={handleSubmit} className="mt-8 space-y-4">
+      <form method="post" onSubmit={handleSubmit} className="mt-8 space-y-4">
         <input type="hidden" name="token" value={token} />
 
         <label className="block">

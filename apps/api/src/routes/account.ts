@@ -1,11 +1,12 @@
 import { Hono } from "hono";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { db } from "@lux/core/db";
-import { users, addresses, orders, orderItems, orderEvents } from "@lux/core/db/schema";
+import { users, addresses, orders, orderItems, orderEvents, products } from "@lux/core/db/schema";
 import { listSessions, revokeOtherSessions, revokeUserSession } from "@lux/core/session";
 import { getOrderWithDetail } from "@lux/core/order-detail";
 import { CUSTOMER_CANCELLABLE, orderIdFromNumber } from "@lux/core/orders";
 import { paymentOptions } from "@lux/core/order-create";
+import { cashfreeMode } from "@lux/core/cashfree";
 import { notifyOrderCancelled } from "@lux/core/notify";
 import { getMasters } from "@lux/core/settings";
 import { returnStock, STOCK_LINE } from "@lux/core/stock";
@@ -42,7 +43,20 @@ export const account = new Hono<AppEnv>()
 
     const ids = myOrders.map((o) => o.id);
     const items = ids.length
-      ? await db.select().from(orderItems).where(inArray(orderItems.orderId, ids))
+      ? await db
+          .select({
+            id: orderItems.id,
+            orderId: orderItems.orderId,
+            slug: orderItems.slug,
+            name: orderItems.name,
+            variantLabel: orderItems.variantLabel,
+            qty: orderItems.qty,
+            price: orderItems.price,
+            image: products.image,
+          })
+          .from(orderItems)
+          .leftJoin(products, eq(products.slug, orderItems.slug))
+          .where(inArray(orderItems.orderId, ids))
       : [];
     return c.json({
       user,
@@ -55,17 +69,26 @@ export const account = new Hono<AppEnv>()
   // Checkout prefill: default address, falling back to the profile.
   .get("/checkout", async (c) => {
     const userId = userIdOf(c);
-    const [user, [addr], payments] = await Promise.all([
+    const [user, saved, payments] = await Promise.all([
       loadUser(userId),
       db
-        .select()
+        .select({
+          id: addresses.id,
+          name: addresses.name,
+          phone: addresses.phone,
+          address: addresses.address,
+          city: addresses.city,
+          state: addresses.state,
+          pincode: addresses.pincode,
+        })
         .from(addresses)
         .where(eq(addresses.userId, userId))
-        .orderBy(desc(addresses.isDefault))
-        .limit(1),
+        .orderBy(desc(addresses.isDefault), desc(addresses.id))
+        .limit(5),
       paymentOptions(userId),
     ]);
     if (!user) return c.json({ error: "Unauthorized" }, 401);
+    const addr = saved[0];
     // Flat prefill fields + `payments`, so a storefront build from before
     // `payments` existed keeps working while web and API deploy separately.
     return c.json({
@@ -76,7 +99,8 @@ export const account = new Hono<AppEnv>()
       city: addr?.city || "",
       state: addr?.state || "",
       pincode: addr?.pincode || "",
-      payments,
+      addresses: saved,
+      payments: { ...payments, mode: cashfreeMode() },
     });
   })
 

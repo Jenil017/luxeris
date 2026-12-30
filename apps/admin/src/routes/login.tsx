@@ -35,7 +35,7 @@ export default function Login() {
         <h1 className="mt-6 font-sans text-xl font-semibold tracking-tight">Sign in to the admin</h1>
         <p className="mt-1 text-sm text-muted">Orders, products and customers for the store.</p>
 
-        <form onSubmit={handleSubmit} className="mt-6 rounded-xl border border-line bg-white p-5 sm:p-6">
+        <form method="post" onSubmit={handleSubmit} className="mt-6 rounded-xl border border-line bg-white p-5 sm:p-6">
           <Field label="Email" required>
             {(p) => (
               <input {...p} name="email" type="email" autoComplete="username" placeholder="e.g. owner@luxeris.in" className={controlClass} />

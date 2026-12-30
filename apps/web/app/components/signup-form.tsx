@@ -89,7 +89,7 @@ export default function SignupForm({ next }: { next?: string }) {
       {onOtpStep ? (
         /* Step 2 — OTP. Keyed so React mounts fresh inputs instead of reusing step 1's
            (an uncontrolled input kept the typed email in the code box). */
-        <form key="otp" onSubmit={handleSubmit} className="mt-8 space-y-4">
+        <form key="otp" method="post" onSubmit={handleSubmit} className="mt-8 space-y-4">
           <input type="hidden" name="intent" value="verify" />
           <input type="hidden" name="email" value={state.email} />
           <input type="hidden" name="next" value={state.next} />
@@ -128,7 +128,7 @@ export default function SignupForm({ next }: { next?: string }) {
         </form>
       ) : (
         /* Step 1 — details */
-        <form key="details" onSubmit={handleSubmit} className="mt-8 space-y-4">
+        <form key="details" method="post" onSubmit={handleSubmit} className="mt-8 space-y-4">
           <input type="hidden" name="intent" value="start" />
           {next ? <input type="hidden" name="next" value={next} /> : null}
 

@@ -51,7 +51,7 @@ export default function CustomerAuthForm({
         </p>
       ) : null}
 
-      <form onSubmit={handleSubmit} className="mt-8 space-y-4">
+      <form method="post" onSubmit={handleSubmit} className="mt-8 space-y-4">
         {next ? <input type="hidden" name="next" value={next} /> : null}
 
         <label className="block">

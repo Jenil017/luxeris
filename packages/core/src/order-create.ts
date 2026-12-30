@@ -6,7 +6,7 @@
 import { waitUntil } from "cloudflare:workers";
 import { and, count, eq, sql } from "drizzle-orm";
 import { db } from "./db";
-import { orders, orderItems, orderEvents, paymentIntents, type NewOrder } from "./db/schema";
+import { addresses, orders, orderItems, orderEvents, paymentIntents, type NewOrder } from "./db/schema";
 import { cashfreeConfigured, getCashfreeOrder, getCashfreePaymentId } from "./cashfree";
 import { orderNumber } from "./orders";
 import { sendOrderConfirmation } from "./email";
@@ -57,7 +57,25 @@ export async function insertOrder(values: NewOrder, lines: PricedLine[], actor: 
     db.insert(orderEvents).values({ orderId, status: "confirmed", note: "Order placed" }),
     ...takeStock(lines, { orderId, actor }),
   ]);
+  if (values.userId) waitUntil(rememberAddress(values.userId, values).catch((err) => console.error("Save address failed:", err)));
   return created[0].id;
+}
+
+/** Saves the address an order shipped to as the customer's default, so their next checkout starts filled in. */
+async function rememberAddress(userId: number, o: NewOrder): Promise<void> {
+  const fields = { name: o.customerName, phone: o.phone, address: o.address, city: o.city, state: o.state, pincode: o.pincode };
+  const [same] = await db
+    .select({ id: addresses.id })
+    .from(addresses)
+    .where(and(eq(addresses.userId, userId), eq(addresses.address, o.address), eq(addresses.pincode, o.pincode)))
+    .limit(1);
+  const clearDefault = db.update(addresses).set({ isDefault: false }).where(eq(addresses.userId, userId));
+  await db.batch([
+    clearDefault,
+    same
+      ? db.update(addresses).set({ ...fields, isDefault: true }).where(eq(addresses.id, same.id))
+      : db.insert(addresses).values({ userId, ...fields, isDefault: true }),
+  ]);
 }
 
 /** The server-built checkout snapshot stashed when payment is started. */

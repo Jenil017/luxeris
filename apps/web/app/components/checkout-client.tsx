@@ -4,40 +4,12 @@ import { Link, useNavigate } from "react-router";
 import { useCart } from "~/components/cart-context";
 import { formatINR, normalizeIndianPhone } from "@lux/core/format";
 import { couponDiscount, findCoupon, type Coupon } from "@lux/core/coupons";
-import { ShieldIcon } from "@lux/ui/icons";
+import { ArrowLeftIcon, LockIcon, ShieldIcon } from "@lux/ui/icons";
 import { codWithinLimit, shippingFor, STATE_NAMES } from "@lux/core/store";
 import { useStore } from "~/lib/store";
 import { api, ApiError } from "@lux/ui/api";
 import { showError } from "@lux/ui/error-dialog";
-
-interface CashfreeCheckoutOptions {
-  paymentSessionId: string;
-  redirectTarget?: "_modal" | "_self" | "_blank";
-}
-interface CashfreeInstance {
-  checkout: (opts: CashfreeCheckoutOptions) => Promise<{
-    error?: { message?: string };
-    redirect?: boolean;
-    paymentDetails?: unknown;
-  }>;
-}
-
-declare global {
-  interface Window {
-    Cashfree?: (opts: { mode: "sandbox" | "production" }) => CashfreeInstance;
-  }
-}
-
-function loadCashfree(): Promise<boolean> {
-  return new Promise((resolve) => {
-    if (window.Cashfree) return resolve(true);
-    const script = document.createElement("script");
-    script.src = "https://sdk.cashfree.com/js/v3/cashfree.js";
-    script.onload = () => resolve(true);
-    script.onerror = () => resolve(false);
-    document.body.appendChild(script);
-  });
-}
+import { PaymentMethods, loadCashfree, type CashfreeMode, type CfComponent, type PayVia, type Waiting } from "~/components/cashfree-pay";
 
 const EMPTY_FORM = {
   fullName: "",
@@ -51,7 +23,29 @@ const EMPTY_FORM = {
 
 export type CheckoutInitial = Partial<typeof EMPTY_FORM>;
 /** Which payment methods the API accepts for this customer (from /account/checkout). */
-export type PaymentOptions = { online: boolean; cod: boolean };
+export type PaymentOptions = { online: boolean; cod: boolean; mode?: CashfreeMode };
+/** A saved address from the customer's address book (newest default first). */
+export interface SavedAddress {
+  id: number;
+  name: string;
+  phone: string;
+  address: string;
+  city: string;
+  state: string;
+  pincode: string;
+}
+type CashfreeOrderRes =
+  | { demo: true; amount: number }
+  | { paymentSessionId: string; cfOrderId: string; mode: CashfreeMode };
+
+const WAIT_TEXT: Partial<Record<PayVia, string>> = {
+  "upi-id": "Approve the payment request in your UPI app.",
+  "upi-qr": "Scan the QR code with any UPI app.",
+  "upi-app": "Finish the payment in your UPI app.",
+};
+/** How long we keep a shown UPI QR open before asking the customer to show a fresh one. */
+const QR_MS = 5 * 60_000;
+type Delivery = { serviceable: boolean | null; etaDays?: number | null };
 type PayMethod = "cashfree" | "cod";
 /** GET /cashfree/orders/:id — where an online payment stands, verified with Cashfree. */
 export type CashfreeStatus =
@@ -63,44 +57,64 @@ type FormField = keyof typeof EMPTY_FORM;
 type FieldError = { field: FormField; message: string };
 
 
-export default function CheckoutClient({ initial, payments }: { initial?: CheckoutInitial; payments: PaymentOptions }) {
+export default function CheckoutClient({
+  initial,
+  saved = [],
+  payments,
+}: {
+  initial?: CheckoutInitial;
+  saved?: SavedAddress[];
+  payments: PaymentOptions;
+}) {
   const navigate = useNavigate();
   const { lines, subtotal, hydrated, clear } = useCart();
   const store = useStore();
   const [form, setForm] = useState({ ...EMPTY_FORM, ...initial });
-  const [method, setMethod] = useState<PayMethod>(payments.online ? "cashfree" : "cod");
+  const [step, setStep] = useState<"address" | "payment">("address");
   const [loading, setLoading] = useState(false);
   const [fieldError, setFieldError] = useState<FieldError | null>(null);
   const [couponInput, setCouponInput] = useState("");
   const [coupon, setCoupon] = useState<Coupon | null>(null);
   const [couponMsg, setCouponMsg] = useState<string | null>(null);
+  // Online payment: one Cashfree order is reused while the checkout is unchanged.
+  const session = useRef<{ key: string; data: CashfreeOrderRes } | null>(null);
+  const attempt = useRef(0);
+  const [waiting, setWaiting] = useState<Waiting | null>(null);
+  const [resetKey, setResetKey] = useState(0);
+  // Saved addresses: the chosen one replaces the address fields until "Edit" or "New address".
+  const savedMatch = saved.find((a) => a.address === form.address && a.pincode === form.pincode && a.city === form.city);
+  const [editing, setEditing] = useState(false);
+  const showAddressFields = editing || !savedMatch;
 
   const discount = coupon ? couponDiscount(coupon, subtotal) : 0;
   const baseShipping = shippingFor(subtotal, store);
   const shipping = coupon?.type === "shipping" ? 0 : baseShipping;
   const total = Math.max(0, subtotal - discount) + shipping;
 
-  // The method actually used: the chosen one while it's allowed, else the other, else none.
-  const codOverLimit = payments.cod && !codWithinLimit(total, store);
-  const allowed = (m: PayMethod) => (m === "cod" ? payments.cod && !codOverLimit : payments.online);
-  const other: PayMethod = method === "cod" ? "cashfree" : "cod";
-  const pay: PayMethod | null = allowed(method) ? method : allowed(other) ? other : null;
-
-  // Courier check for the pincode. Advisory only: null (unknown) never blocks an order.
-  // Keyed by pincode + method so a stale answer is never shown for a newer pincode.
-  const deliveryKey = `${form.pincode}:${pay}`;
-  const [checked, setChecked] = useState<{ key: string; serviceable: boolean | null; etaDays?: number | null } | null>(null);
-  const delivery = checked?.key === deliveryKey ? checked : null;
+  // Courier checks for the pincode (any delivery, and COD). Advisory only: null
+  // (unknown) never blocks an order. Keyed by pincode so a stale answer never shows.
+  const [checked, setChecked] = useState<{ pincode: string; any: Delivery; cod: Delivery | null } | null>(null);
+  const delivery = checked?.pincode === form.pincode ? checked : null;
   useEffect(() => {
     if (!/^\d{6}$/.test(form.pincode)) return;
     let live = true;
-    api<{ serviceable: boolean | null; etaDays?: number | null }>(`/shipping/check?pincode=${form.pincode}&cod=${pay === "cod" ? 1 : 0}`)
-      .then((r) => live && setChecked({ key: `${form.pincode}:${pay}`, ...r }))
+    const check = (cod: 0 | 1) => api<Delivery>(`/shipping/check?pincode=${form.pincode}&cod=${cod}`);
+    Promise.all([check(0), payments.cod ? check(1) : null])
+      .then(([any, cod]) => live && setChecked({ pincode: form.pincode, any, cod }))
       .catch(() => {});
     return () => {
       live = false;
     };
-  }, [form.pincode, pay]);
+  }, [form.pincode, payments.cod]);
+
+  const codOverLimit = !codWithinLimit(total, store);
+  const codNote = codOverLimit
+    ? `Cash on Delivery is available on orders up to ${formatINR(store.codMaxAmount)}.`
+    : delivery?.cod?.serviceable === false
+      ? "Cash on Delivery isn't available at this pincode."
+      : "Pay in cash when your order arrives.";
+  const codAllowed = payments.cod && !codOverLimit && delivery?.cod?.serviceable !== false;
+  const canPay = payments.online || codAllowed;
 
   // One checkout_start per visit to the page, once the bag is known.
   const started = useRef(false);
@@ -125,6 +139,17 @@ export default function CheckoutClient({ initial, payments }: { initial?: Checko
     }
     setCoupon(found);
     setCouponMsg(`Applied: ${found.label}`);
+  }
+
+  function chooseAddress(a: SavedAddress | null) {
+    setEditing(!a);
+    setFieldError(null);
+    setForm((f) =>
+      a
+        ? { ...f, fullName: a.name, phone: a.phone, address: a.address, city: a.city, state: a.state, pincode: a.pincode }
+        : { ...f, address: "", city: "", state: "", pincode: "" },
+    );
+    if (!a) requestAnimationFrame(() => document.getElementById("co-address")?.focus());
   }
 
   function update(field: FormField, value: string) {
@@ -179,78 +204,119 @@ export default function CheckoutClient({ initial, payments }: { initial?: Checko
     navigate(`/order-confirmation?method=${via}&order=${orderNo}`);
   }
 
-  async function placeOrder() {
-    if (loading) return; // a double tap must never start two orders or payments
+  /** Validates the shipping form; on failure takes the user to the field that needs fixing. */
+  function checkForm(): boolean {
     const invalid = validate();
     setFieldError(invalid);
-    if (invalid) {
-      // Take the user to the field that needs fixing.
-      requestAnimationFrame(() => document.getElementById(`co-${invalid.field}`)?.focus());
-      return;
-    }
-    if (lines.length === 0 || !pay) return;
+    if (invalid && invalid.field !== "email") setEditing(true); // the field may be folded into a saved address
+    if (invalid) requestAnimationFrame(() => document.getElementById(`co-${invalid.field}`)?.focus());
+    return !invalid;
+  }
 
+  /** The Cashfree order for this exact checkout, created once and reused for retries. */
+  async function cashfreeSession(): Promise<CashfreeOrderRes> {
+    const body = {
+      customer: form,
+      items: lines.map((l) => ({ slug: l.slug, variantId: l.variantId, qty: l.qty })),
+      couponCode: coupon?.code,
+    };
+    const key = JSON.stringify(body);
+    if (session.current?.key !== key) session.current = { key, data: await api<CashfreeOrderRes>("/cashfree/order", { body }) };
+    return session.current.data;
+  }
+
+  async function payOnline(component: CfComponent, via: PayVia) {
+    const mine = ++attempt.current;
     setLoading(true);
     try {
-      if (pay === "cod") {
-        const ref = await saveOrder("cod");
-        finishWith(ref, "cod", "cod");
-        return;
-      }
-
-      type CashfreeOrderRes =
-        | { demo: true; amount: number }
-        | { paymentSessionId: string; cfOrderId: string; mode: "sandbox" | "production" };
-
-      const data = await api<CashfreeOrderRes>("/cashfree/order", {
-        body: {
-          customer: form,
-          items: lines.map((l) => ({ slug: l.slug, variantId: l.variantId, qty: l.qty })),
-          couponCode: coupon?.code,
-        },
-      });
-
-      if ("demo" in data && data.demo) {
+      const data = await cashfreeSession();
+      if ("demo" in data) {
         const ref = await saveOrder("cashfree");
         finishWith(ref, "demo", "cashfree");
         return;
       }
-
-      if (!("paymentSessionId" in data)) return;
-
-      const ok = await loadCashfree();
-      if (!ok || !window.Cashfree) {
-        throw new Error("Payment SDK failed to load. Check your connection.");
+      const cashfree = await loadCashfree(data.mode);
+      const text = WAIT_TEXT[via];
+      setWaiting(text ? { via, text, until: via === "upi-qr" ? Date.now() + QR_MS : undefined } : null);
+      if (via === "upi-qr") {
+        setTimeout(() => {
+          if (mine !== attempt.current) return;
+          endAttempt();
+          showError("That QR code has expired. Show a new one to pay.", { title: "QR code expired" });
+        }, QR_MS);
       }
-
-      const cashfree = window.Cashfree({ mode: data.mode });
-      const result = await cashfree.checkout({
+      const result = await cashfree.pay({
+        paymentMethod: component,
         paymentSessionId: data.paymentSessionId,
-        redirectTarget: "_modal",
+        redirect: "if_required", // card OTP, UPI and QR stay on this page; net banking goes to the bank and back
+        redirectTarget: "_self",
       });
+      if (mine !== attempt.current) return; // cancelled meanwhile
+      if (result.redirect) return; // leaving for the bank; the confirmation page takes over on return
 
-      // Never trust the window's own result: a UPI payment can still be PENDING
-      // when it closes, or paid after "cancel". Our server asks Cashfree.
+      // Never trust the SDK's own result: a UPI payment can still be PENDING,
+      // or paid after an error. Our server asks Cashfree.
       const status = await api<CashfreeStatus>(`/cashfree/orders/${data.cfOrderId}`);
+      if (mine !== attempt.current) return;
       if (status.state === "paid") {
         finishWith(status.number, "cashfree", "cashfree");
         return;
       }
       if (status.state === "failed") {
-        showError(result?.error?.message ?? "The payment wasn't completed, and no money was taken. You can try again.", {
+        showError(result.error?.message ?? "The payment wasn't completed, and no money was taken. You can try again.", {
           title: "Payment not completed",
         });
-        setLoading(false);
+        endAttempt();
         return;
       }
       // Pending or under review: the confirmation page keeps checking. The bag stays until it's paid.
       navigate(`/order-confirmation?cf=${data.cfOrderId}`);
     } catch (err) {
+      if (mine !== attempt.current) return;
       if (err instanceof ApiError && err.status === 401) {
         navigate("/login?next=/checkout");
         return;
       }
+      console.error("Payment start failed:", err);
       showError(err instanceof ApiError ? err : "We couldn't start the payment. Check your connection and try again.");
+      endAttempt();
+    }
+  }
+
+  /** Back to an editable checkout with fresh payment fields. */
+  function endAttempt() {
+    attempt.current++;
+    setWaiting(null);
+    setLoading(false);
+    setResetKey((k) => k + 1);
+  }
+
+  /** A method's Pay button was pressed on the payment step. */
+  function payWithButton(component: CfComponent, via: PayVia) {
+    if (loading || lines.length === 0) return;
+    if (!checkForm()) return setStep("address");
+    void payOnline(component, via);
+  }
+
+  function continueToPayment() {
+    if (!hydrated || lines.length === 0 || !checkForm()) return;
+    setStep("payment");
+    window.scrollTo({ top: 0 });
+  }
+
+  async function placeCod() {
+    if (loading || lines.length === 0) return; // a double tap must never place two orders
+    if (!checkForm()) return setStep("address");
+    setLoading(true);
+    try {
+      const ref = await saveOrder("cod");
+      finishWith(ref, "cod", "cod");
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        navigate("/login?next=/checkout");
+        return;
+      }
+      showError(err instanceof ApiError ? err : "We couldn't place your order. Check your connection and try again.");
       setLoading(false);
     }
   }
@@ -270,202 +336,18 @@ export default function CheckoutClient({ initial, payments }: { initial?: Checko
     );
   }
 
-  const inputClass =
-    "mt-1.5 min-h-12 w-full rounded-xl border bg-cream px-4 text-base outline-none transition-colors focus:border-ink aria-invalid:border-berry sm:text-sm";
+  const eta = delivery?.any.serviceable === true ? delivery.any.etaDays : null;
+  const deliveryNote = eta ? (
+    <span className="mt-1 block text-xs text-muted">
+      Delivers in about {eta} day{eta === 1 ? "" : "s"}
+    </span>
+  ) : delivery?.any.serviceable === false ? (
+    <span role="status" className="mt-1 block text-xs text-berry">
+      Our couriers don&apos;t reach this pincode yet. Message us on WhatsApp.
+    </span>
+  ) : null;
 
-  return (
-    <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
-      <h1 className="font-display text-4xl sm:text-5xl">Checkout</h1>
-
-      <div className="mt-10 grid gap-12 lg:grid-cols-[1fr_380px]">
-        {/* Form */}
-        <form
-          id="checkout-form"
-          noValidate
-          onSubmit={(e) => {
-            e.preventDefault();
-            placeOrder();
-          }}
-        >
-          <section>
-            <h2 className="font-display text-2xl">Shipping details</h2>
-            <div className="mt-5 grid gap-4 sm:grid-cols-2">
-              <label className="block sm:col-span-2">
-                <span className="text-sm font-medium">Full name</span>
-                <input
-                  className={inputClass}
-                  autoComplete="name"
-                  required
-                  {...fieldProps("fullName")}
-                  value={form.fullName}
-                  onChange={(e) => update("fullName", e.target.value)}
-                />
-                {fieldMessage("fullName")}
-              </label>
-              <label className="block">
-                <span className="text-sm font-medium">Email</span>
-                <input
-                  type="email"
-                  className={inputClass}
-                  autoComplete="email"
-                  required
-                  {...fieldProps("email")}
-                  value={form.email}
-                  onChange={(e) => update("email", e.target.value)}
-                />
-                {fieldMessage("email")}
-              </label>
-              <label className="block">
-                <span className="text-sm font-medium">Phone</span>
-                <input
-                  type="tel"
-                  inputMode="tel"
-                  className={inputClass}
-                  autoComplete="tel-national"
-                  required
-                  pattern="[6-9][0-9]{9}"
-                  title="Enter a valid 10-digit Indian mobile number"
-                  {...fieldProps("phone")}
-                  value={form.phone}
-                  onChange={(e) => update("phone", normalizeIndianPhone(e.target.value))}
-                />
-                {fieldMessage("phone")}
-              </label>
-              <label className="block sm:col-span-2">
-                <span className="text-sm font-medium">Address</span>
-                <input
-                  className={inputClass}
-                  autoComplete="street-address"
-                  required
-                  {...fieldProps("address")}
-                  value={form.address}
-                  onChange={(e) => update("address", e.target.value)}
-                />
-                {fieldMessage("address")}
-              </label>
-              <label className="block">
-                <span className="text-sm font-medium">City</span>
-                <input
-                  className={inputClass}
-                  autoComplete="address-level2"
-                  required
-                  {...fieldProps("city")}
-                  value={form.city}
-                  onChange={(e) => update("city", e.target.value)}
-                />
-                {fieldMessage("city")}
-              </label>
-              <label className="block">
-                <span className="text-sm font-medium">State</span>
-                <select
-                  className={inputClass}
-                  autoComplete="address-level1"
-                  required
-                  {...fieldProps("state")}
-                  value={form.state}
-                  onChange={(e) => update("state", e.target.value)}
-                >
-                  <option value="" disabled>
-                    Choose state
-                  </option>
-                  {STATE_NAMES.map((st) => (
-                    <option key={st} value={st}>
-                      {st}
-                    </option>
-                  ))}
-                </select>
-                {fieldMessage("state")}
-              </label>
-              <label className="block">
-                <span className="text-sm font-medium">Pincode</span>
-                <input
-                  inputMode="numeric"
-                  maxLength={6}
-                  className={inputClass}
-                  autoComplete="postal-code"
-                  required
-                  pattern="[0-9]{6}"
-                  title="Enter a valid 6-digit pincode"
-                  {...fieldProps("pincode")}
-                  value={form.pincode}
-                  onChange={(e) => update("pincode", e.target.value.replace(/\D/g, ""))}
-                />
-                {fieldMessage("pincode")}
-                {fieldError?.field !== "pincode" && delivery?.serviceable === true && delivery.etaDays ? (
-                  <span className="mt-1 block text-xs text-muted">Delivers in about {delivery.etaDays} day{delivery.etaDays === 1 ? "" : "s"}</span>
-                ) : null}
-                {fieldError?.field !== "pincode" && delivery?.serviceable === false ? (
-                  <span role="status" className="mt-1 block text-xs text-berry">
-                    {pay === "cod" ? "Cash on delivery isn't available here. Choose online payment." : "Our couriers don't reach this pincode yet. Message us on WhatsApp."}
-                  </span>
-                ) : null}
-              </label>
-            </div>
-          </section>
-
-          <section className="mt-10">
-            <h2 className="font-display text-2xl">Payment</h2>
-            <div className="mt-5 space-y-3">
-              {payments.online ? (
-                <label
-                  className={`flex cursor-pointer items-start gap-3 rounded-card border p-4 transition-colors ${
-                    pay === "cashfree" ? "border-primary bg-sage/30" : "border-line"
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="payment"
-                    value="cashfree"
-                    className="mt-1 accent-primary"
-                    checked={pay === "cashfree"}
-                    onChange={() => setMethod("cashfree")}
-                  />
-                  <span>
-                    <span className="block font-medium">Pay online (Cashfree)</span>
-                    <span className="block text-sm text-muted">
-                      UPI, cards, net banking and wallets, processed by Cashfree.
-                    </span>
-                  </span>
-                </label>
-              ) : null}
-              {payments.cod ? (
-                <label
-                  className={`flex items-start gap-3 rounded-card border p-4 transition-colors ${
-                    pay === "cod" ? "border-primary bg-sage/30" : "border-line"
-                  } ${codOverLimit ? "cursor-not-allowed opacity-60" : "cursor-pointer"}`}
-                >
-                  <input
-                    type="radio"
-                    name="payment"
-                    value="cod"
-                    className="mt-1 accent-primary"
-                    checked={pay === "cod"}
-                    disabled={codOverLimit}
-                    aria-describedby="co-cod-hint"
-                    onChange={() => setMethod("cod")}
-                  />
-                  <span>
-                    <span className="block font-medium">Cash on Delivery</span>
-                    <span id="co-cod-hint" className="block text-sm text-muted">
-                      {codOverLimit
-                        ? `Available on orders up to ${formatINR(store.codMaxAmount)}.`
-                        : "Pay in cash when your order arrives."}
-                    </span>
-                  </span>
-                </label>
-              ) : null}
-              {pay ? null : (
-                <p role="alert" className="rounded-card border border-line p-4 text-sm text-berry">
-                  {payments.cod
-                    ? `Online payment isn't available yet, and Cash on Delivery is limited to orders up to ${formatINR(store.codMaxAmount)}. Remove an item to continue, or message us on WhatsApp.`
-                    : "We can't take payment for this order right now. Please message us on WhatsApp to order."}
-                </p>
-              )}
-            </div>
-          </section>
-        </form>
-
-        {/* Summary */}
+  const summary = (
         <aside className="lg:sticky lg:top-28 lg:self-start">
           <div className="rounded-card border border-line bg-cream-dark p-6">
             <h2 className="font-display text-2xl">Your order</h2>
@@ -549,24 +431,274 @@ export default function CheckoutClient({ initial, payments }: { initial?: Checko
               </div>
             </dl>
 
-            <button
-              type="submit"
-              form="checkout-form"
-              disabled={loading || !hydrated || !pay}
-              className="mt-5 flex min-h-12 w-full items-center justify-center rounded-full bg-primary px-6 text-sm font-medium text-cream transition-[background-color,transform] duration-300 hover:bg-primary-dark active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {loading
-                ? "Processing…"
-                : pay !== "cashfree"
-                  ? "Place order"
-                  : `Pay ${formatINR(total)}`}
-            </button>
-
-            <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-muted">
-              <ShieldIcon size={14} className="text-leaf" /> Secure checkout
-            </p>
+            {step === "address" ? (
+              <>
+                {canPay ? null : (
+                  <p role="alert" className="mt-5 text-sm text-berry">
+                    {payments.cod
+                      ? `Online payment isn't available yet, and Cash on Delivery is limited to orders up to ${formatINR(store.codMaxAmount)}. Remove an item to continue, or message us on WhatsApp.`
+                      : "We can't take payment for this order right now. Please message us on WhatsApp to order."}
+                  </p>
+                )}
+                <button
+                  type="submit"
+                  form="checkout-form"
+                  disabled={!hydrated || !canPay}
+                  className="mt-5 flex min-h-12 w-full items-center justify-center rounded-full bg-primary px-6 text-sm font-medium text-cream transition-[background-color,transform] duration-300 hover:bg-primary-dark active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  Continue to payment
+                </button>
+                <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-muted">
+                  <ShieldIcon size={14} className="text-leaf" /> Secure checkout
+                </p>
+              </>
+            ) : null}
           </div>
         </aside>
+  );
+
+  const inputClass =
+    "mt-1.5 min-h-12 w-full rounded-xl border bg-cream px-4 text-base outline-none transition-colors focus:border-ink aria-invalid:border-berry sm:text-sm";
+
+  if (step === "payment") {
+    return (
+      <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
+        <div className="flex items-center justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-2">
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => setStep("address")}
+              aria-label="Back to shipping details"
+              className="-ml-2 grid h-11 w-11 shrink-0 place-items-center rounded-full transition-colors hover:bg-cream-dark disabled:opacity-60"
+            >
+              <ArrowLeftIcon />
+            </button>
+            <h1 className="font-display text-2xl sm:text-4xl">Complete payment</h1>
+          </div>
+          <span className="flex shrink-0 items-center gap-1.5 rounded-full bg-sage/60 px-3 py-1.5 text-xs font-medium">
+            <LockIcon size={14} className="text-leaf" /> Secure
+          </span>
+        </div>
+        <div className="mt-4 flex flex-wrap items-baseline gap-x-3 gap-y-1 rounded-xl bg-cream-dark px-4 py-3 text-sm">
+          <span className="text-muted">Delivering to</span>
+          <span className="min-w-0 flex-1 break-words">
+            <span className="font-medium">{form.fullName}</span>, {form.address}, {form.city} {form.pincode}
+          </span>
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => setStep("address")}
+            className="min-h-11 font-medium text-primary underline-offset-4 hover:underline"
+          >
+            Change
+          </button>
+        </div>
+
+        <div className="mt-8 grid gap-10 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <PaymentMethods
+            mode={payments.online ? (payments.mode ?? "production") : null}
+            amount={total}
+            busy={loading}
+            waiting={waiting}
+            resetKey={resetKey}
+            cod={{ show: payments.cod, allowed: codAllowed, note: codNote }}
+            onPay={payWithButton}
+            onCod={placeCod}
+            onCancelWait={endAttempt}
+          />
+          {summary}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
+      <h1 className="font-display text-4xl sm:text-5xl">Checkout</h1>
+
+      <div className="mt-10 grid gap-12 lg:grid-cols-[1fr_380px]">
+        {/* Form */}
+        <form
+          id="checkout-form"
+          noValidate
+          onSubmit={(e) => {
+            e.preventDefault();
+            continueToPayment();
+          }}
+        >
+          <section>
+            <h2 className="font-display text-2xl">Shipping details</h2>
+            {saved.length > 0 ? (
+              <fieldset className="mt-5">
+                <legend className="text-sm font-medium">Deliver to</legend>
+                <div className="mt-2 grid gap-3 sm:grid-cols-2">
+                  {saved.map((a) => {
+                    const active = savedMatch?.id === a.id && !editing;
+                    return (
+                      <label
+                        key={a.id}
+                        className={`flex min-w-0 cursor-pointer items-start gap-3 rounded-card border p-4 text-sm transition-colors ${
+                          active ? "border-primary bg-sage/30" : "border-line hover:border-line-strong"
+                        }`}
+                      >
+                        <input
+                          type="radio"
+                          name="saved-address"
+                          className="mt-0.5 shrink-0 accent-primary"
+                          checked={active}
+                          disabled={loading}
+                          onChange={() => chooseAddress(a)}
+                        />
+                        <span className="min-w-0">
+                          <span className="block font-medium">{a.name}</span>
+                          <span className="mt-0.5 block break-words text-muted">
+                            {a.address}, {a.city}, {a.state} {a.pincode}
+                          </span>
+                          <span className="mt-0.5 block tabular-nums text-muted">{a.phone}</span>
+                        </span>
+                      </label>
+                    );
+                  })}
+                  <label
+                    className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-card border border-dashed p-4 text-sm transition-colors ${
+                      showAddressFields && !savedMatch ? "border-primary bg-sage/30" : "border-line-strong hover:border-ink"
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="saved-address"
+                      className="shrink-0 accent-primary"
+                      checked={showAddressFields && !savedMatch}
+                      disabled={loading}
+                      onChange={() => chooseAddress(null)}
+                    />
+                    <span className="font-medium">Use a new address</span>
+                  </label>
+                </div>
+                {savedMatch && !editing ? (
+                  <button
+                    type="button"
+                    disabled={loading}
+                    onClick={() => setEditing(true)}
+                    className="mt-3 min-h-11 text-sm font-medium underline underline-offset-4"
+                  >
+                    Edit this address
+                  </button>
+                ) : null}
+                {savedMatch && !editing ? deliveryNote : null}
+              </fieldset>
+            ) : null}
+            <div className="mt-5 grid gap-4 sm:grid-cols-2">
+              <label className={`block sm:col-span-2 ${showAddressFields ? "" : "hidden"}`}>
+                <span className="text-sm font-medium">Full name</span>
+                <input
+                  className={inputClass}
+                  autoComplete="name"
+                  required
+                  {...fieldProps("fullName")}
+                  value={form.fullName}
+                  onChange={(e) => update("fullName", e.target.value)}
+                />
+                {fieldMessage("fullName")}
+              </label>
+              <label className={`block ${showAddressFields ? "" : "sm:col-span-2"}`}>
+                <span className="text-sm font-medium">Email</span>
+                <input
+                  type="email"
+                  className={inputClass}
+                  autoComplete="email"
+                  required
+                  {...fieldProps("email")}
+                  value={form.email}
+                  onChange={(e) => update("email", e.target.value)}
+                />
+                {fieldMessage("email")}
+              </label>
+              <label className={`block ${showAddressFields ? "" : "hidden"}`}>
+                <span className="text-sm font-medium">Phone</span>
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  className={inputClass}
+                  autoComplete="tel-national"
+                  required
+                  pattern="[6-9][0-9]{9}"
+                  title="Enter a valid 10-digit Indian mobile number"
+                  {...fieldProps("phone")}
+                  value={form.phone}
+                  onChange={(e) => update("phone", normalizeIndianPhone(e.target.value))}
+                />
+                {fieldMessage("phone")}
+              </label>
+              <label className={`block sm:col-span-2 ${showAddressFields ? "" : "hidden"}`}>
+                <span className="text-sm font-medium">Address</span>
+                <input
+                  className={inputClass}
+                  autoComplete="street-address"
+                  required
+                  {...fieldProps("address")}
+                  value={form.address}
+                  onChange={(e) => update("address", e.target.value)}
+                />
+                {fieldMessage("address")}
+              </label>
+              <label className={`block ${showAddressFields ? "" : "hidden"}`}>
+                <span className="text-sm font-medium">City</span>
+                <input
+                  className={inputClass}
+                  autoComplete="address-level2"
+                  required
+                  {...fieldProps("city")}
+                  value={form.city}
+                  onChange={(e) => update("city", e.target.value)}
+                />
+                {fieldMessage("city")}
+              </label>
+              <label className={`block ${showAddressFields ? "" : "hidden"}`}>
+                <span className="text-sm font-medium">State</span>
+                <select
+                  className={inputClass}
+                  autoComplete="address-level1"
+                  required
+                  {...fieldProps("state")}
+                  value={form.state}
+                  onChange={(e) => update("state", e.target.value)}
+                >
+                  <option value="" disabled>
+                    Choose state
+                  </option>
+                  {STATE_NAMES.map((st) => (
+                    <option key={st} value={st}>
+                      {st}
+                    </option>
+                  ))}
+                </select>
+                {fieldMessage("state")}
+              </label>
+              <label className={`block ${showAddressFields ? "" : "hidden"}`}>
+                <span className="text-sm font-medium">Pincode</span>
+                <input
+                  inputMode="numeric"
+                  maxLength={6}
+                  className={inputClass}
+                  autoComplete="postal-code"
+                  required
+                  pattern="[0-9]{6}"
+                  title="Enter a valid 6-digit pincode"
+                  {...fieldProps("pincode")}
+                  value={form.pincode}
+                  onChange={(e) => update("pincode", e.target.value.replace(/\D/g, ""))}
+                />
+                {fieldMessage("pincode")}
+                {fieldError?.field !== "pincode" ? deliveryNote : null}
+              </label>
+            </div>
+          </section>
+
+        </form>
+
+        {summary}
       </div>
     </div>
   );

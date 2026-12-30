@@ -1,7 +1,7 @@
 import type { Route } from "./+types/checkout";
 import { useEffect, useState } from "react";
 import RequireRole from "@lux/ui/require-role";
-import CheckoutClient, { type CheckoutInitial, type PaymentOptions } from "~/components/checkout-client";
+import CheckoutClient, { type CheckoutInitial, type PaymentOptions, type SavedAddress } from "~/components/checkout-client";
 import { api } from "@lux/ui/api";
 import { pageMeta } from "~/lib/meta";
 
@@ -11,14 +11,16 @@ export const meta: Route.MetaFunction = () =>
 // Fetch the prefill before mounting CheckoutClient so useState is seeded correctly.
 function CheckoutContent() {
   const [initial, setInitial] = useState<CheckoutInitial | undefined>();
+  const [saved, setSaved] = useState<SavedAddress[]>([]);
   // Unknown (request failed): offer both; the API still refuses what isn't allowed.
   const [payments, setPayments] = useState<PaymentOptions>({ online: true, cod: true });
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    api<CheckoutInitial & { payments: PaymentOptions }>("/account/checkout")
-      .then(({ payments, ...prefill }) => {
+    api<CheckoutInitial & { payments: PaymentOptions; addresses?: SavedAddress[] }>("/account/checkout")
+      .then(({ payments, addresses = [], ...prefill }) => {
         setInitial(prefill);
+        setSaved(addresses);
         setPayments(payments);
       })
       .catch(() => {/* prefill optional — form still works empty */})
@@ -41,7 +43,7 @@ function CheckoutContent() {
     );
   }
 
-  return <CheckoutClient initial={initial} payments={payments} />;
+  return <CheckoutClient initial={initial} saved={saved} payments={payments} />;
 }
 
 export default function CheckoutRoute() {
